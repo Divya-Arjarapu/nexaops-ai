@@ -1,6 +1,12 @@
 # nexaops-ai
 NexaOps AI, an enterprise knowledge and service copilot.
 
+## Project Overview
+
+- Built NexaOps AI to help teams find answers across internal documents, reducing the time spent searching for relevant information.
+- Implemented a retrieval-augmented generation (RAG) pipeline with document parsing, chunking, local Ollama embeddings, and PostgreSQL/pgvector cosine-similarity search.
+- Integrated Java Spring Boot and Python FastAPI to return concise, document-grounded answers with source citations and an insufficient-evidence response when the documents do not support an answer.
+
 ## AI-Assisted Development with OpenAI Codex
 
 OpenAI Codex was used extensively throughout the development of NexaOps AI as
