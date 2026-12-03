@@ -25,11 +25,20 @@ Set these on the Java backend:
 
 ```dotenv
 ENTRA_ISSUER_URI=https://login.microsoftonline.com/<directory-tenant-id>/v2.0
-ENTRA_API_AUDIENCE=api://<api-application-client-id>
+ENTRA_API_AUDIENCE=<api-application-client-id>,api://<api-application-client-id>
 NEXAOPS_CORS_ALLOWED_ORIGINS=http://localhost:5173
 ```
 
-The issuer and audience must match the access token issued by the API registration. Keep the legacy admin login enabled while validating Entra sign-in and role assignment. Disable it only after the tenant's sign-in, MEMBER/ADMIN checks, and admin workflows have passed in the configured environment:
+The issuer and audience must match the access token issued by the API registration. In the API registration's
+manifest set `requestedAccessTokenVersion` to `2`: v2 access tokens use the issuer above and carry the API's
+**client ID** as audience (v1 tokens use `https://sts.windows.net/<tenant-id>/` and the `api://` URI). Listing both
+audience forms keeps validation working either way; the issuer must match the token version.
+
+App roles are defined on the **API** registration, so they appear in the API access token, not in the SPA's ID
+token. The SPA therefore shows features based on `GET /api/me`, which returns the roles the backend verified.
+
+For the cloud demo, add the static site URL (for example `https://nexaops-web.onrender.com`) as a second
+Single-page application redirect URI on the SPA registration, and set `VITE_ENTRA_REDIRECT_URI` to it. Keep the legacy admin login enabled while validating Entra sign-in and role assignment. Disable it only after the tenant's sign-in, MEMBER/ADMIN checks, and admin workflows have passed in the configured environment:
 
 ```dotenv
 NEXAOPS_LEGACY_ADMIN_ENABLED=false
@@ -50,4 +59,4 @@ V3 creates the local identity registry keyed by verified issuer and subject and 
 - Confirm the AI service rejects direct requests without a valid short-lived Java-signed token.
 - Keep FastAPI bound to an internal interface/network path and expose only the Java API to the browser.
 
-Until real tenant/app registration values are configured, the SPA deliberately stays in the existing local workspace mode and Entra sign-in cannot be exercised.
+Until real tenant/app registration values are configured, the sign-in screen offers only the demo accounts (when enabled) and Entra sign-in cannot be exercised. Real-tenant results are recorded in `docs/release-readiness.md`.

@@ -1,0 +1,117 @@
+# Free-tier cloud deployment (₹0, no card)
+
+Status: deployment configuration ready; live verification is recorded in `docs/release-readiness.md`.
+Provider limits below were checked on 3 December 2026 and change often; re-check them before relying on them.
+
+## Architecture: hybrid cloud + presenter's Mac
+
+```mermaid
+flowchart LR
+  B[Browser] -->|HTTPS| W[Render static site<br/>React SPA]
+  B -->|HTTPS + Bearer token| A[Render free web service<br/>Spring Boot API]
+  B -.->|OAuth2 code flow + PKCE| E[Microsoft Entra ID]
+  A -->|JWKS / issuer| E
+  A -->|JDBC + TLS| N[(Neon PostgreSQL<br/>+ pgvector)]
+  A -->|HTTPS + RS256 service token| T[ngrok dev domain]
+  T --> F[FastAPI AI service<br/>127.0.0.1:8001 on the Mac]
+  F --> O[Ollama<br/>qwen3:4b + nomic-embed-text]
+  F -->|vector search, TLS| N
+```
+
+The site, API and database run on free cloud tiers. The language model runs on the presenter's Mac and is
+reached through an ngrok tunnel, because no free host available today runs a 4-billion-parameter model
+without a paid plan or a credit card (see the comparison). AI features work only while the Mac, Ollama,
+FastAPI and the tunnel are running. This is a demo topology, not a production deployment.
+
+## Provider comparison
+
+| Component | Choice | Free allowance (as checked) | Limits that matter | Card needed |
+| --- | --- | --- | --- | --- |
+| Frontend | Render static site | Static sites free; global CDN; SPA rewrites | Build minutes and bandwidth count against the workspace | No |
+| Java API | Render free web service | 512 MB RAM, 0.1 CPU, 750 instance hours/month | Sleeps after 15 min without traffic; ~1 min cold start; ephemeral disk | No |
+| Database | Neon Free | 1 GB storage/project, 100 CU-hours/project/month, pgvector | Scales to zero after 5 min idle (fast wake); compute suspends if the monthly CU-hours run out | No |
+| AI service + models | Presenter's Mac (Ollama) via ngrok | ngrok free dev domain (static), 1 GB/month, 20k requests/month | Available only while the Mac is on | No |
+| Not chosen: Hugging Face Docker Spaces | — | 2 vCPU / 16 GB CPU Basic | Docker/Gradio Spaces now require a paid plan for personal accounts | Paid plan |
+| Not chosen: Oracle Cloud Always Free | — | 4 Arm OCPU / 24 GB | Requires a credit card for identity verification; Arm capacity often unavailable | Yes |
+| Not chosen: Supabase Free | — | 500 MB database, 1 GB file storage | Pauses after 7 days idle | No |
+
+Target monthly cost: **₹0**. Nothing in this setup can bill without first adding a payment method,
+and no provider above was given one.
+
+## One-time setup
+
+### 1. Service-token keys (on the Mac, outside the repo)
+
+```bash
+scripts/generate-internal-keys.sh          # writes ~/.nexaops/keys/internal-jwt-{private,public}.pem
+```
+
+The private key goes only to Render (as a Secret File). The public key stays on the Mac for FastAPI.
+
+### 2. Neon
+
+1. Create project `nexaops-ai` in **AWS Asia Pacific (Singapore)**.
+2. Copy the *direct* connection details (host without `-pooler`): host, database, user, password.
+3. pgvector is created automatically by the Flyway `beforeMigrate` callback on first start
+   (`CREATE EXTENSION IF NOT EXISTS vector`). Optionally run it yourself in the SQL editor.
+
+### 3. Render (Blueprint)
+
+1. Push the branch to GitHub, then in Render choose **New → Blueprint**, select the repository and the branch.
+2. Render reads `render.yaml` and creates `nexaops-backend` (Docker, free) and `nexaops-web` (static).
+3. Fill every prompted value (`sync: false`). Leave URLs you do not know yet as a placeholder and update them
+   after the first deploy:
+
+| Service | Variable | Value |
+| --- | --- | --- |
+| backend | `POSTGRES_HOST`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Neon direct connection |
+| backend | `AI_SERVICE_BASE_URL` | `https://<your-dev-domain>` (shown by ngrok, e.g. `*.ngrok-free.dev`) |
+| backend | `ENTRA_ISSUER_URI` | `https://login.microsoftonline.com/<tenant-id>/v2.0` |
+| backend | `ENTRA_API_AUDIENCE` | `<api-client-id>,api://<api-client-id>` |
+| backend | `NEXAOPS_CORS_ALLOWED_ORIGINS` | `https://<static-site>.onrender.com` |
+| backend | `NEXAOPS_DEMO_MEMBER_PASSWORD`, `NEXAOPS_DEMO_ADMIN_PASSWORD` | Two different passwords, 12+ characters |
+| web | `VITE_API_BASE_URL` | `https://<backend>.onrender.com/api` |
+| web | `VITE_ENTRA_TENANT_ID`, `VITE_ENTRA_CLIENT_ID`, `VITE_ENTRA_API_SCOPE`, `VITE_ENTRA_REDIRECT_URI` | Tenant ID, **web** client ID, `api://<api-client-id>/access_as_user`, the static site URL |
+
+4. Backend → **Environment → Secret Files** → add `internal-jwt-private.pem` with the private key's content.
+5. After both services deploy, correct the URLs above, then redeploy the static site (Vite bakes `VITE_*` at build time).
+
+`FLYWAY_ENABLED=true` is set only for this fresh cloud database. It applies V1–V5 on first start.
+
+### 4. Microsoft Entra
+
+In the **web (SPA)** app registration → Authentication → Single-page application, add the static site URL
+(for example `https://nexaops-web.onrender.com`) as a redirect URI next to `http://localhost:5173`.
+See `docs/entra-authentication.md` for the full registration.
+
+### 5. AI service on the Mac (each demo session)
+
+```bash
+cp ai-service/cloud.env.example ai-service/.env.cloud   # once; fill in Neon values and the public key path
+ollama serve                                             # or open the Ollama app
+scripts/start-ai-service.sh                              # FastAPI on 127.0.0.1:8001
+ngrok http 8001                                          # free plan uses your static dev domain automatically
+```
+
+FastAPI listens on localhost only. The tunnel is the single public entry point, and every business endpoint
+rejects requests without a valid, unexpired RS256 token signed by the backend for that exact operation.
+
+## Verify
+
+| Check | Command or action | Expected |
+| --- | --- | --- |
+| API health | `curl https://<backend>.onrender.com/api/health` | `{"status":"UP",...}` (first call may take ~1 min) |
+| Sign-in options | `curl https://<backend>.onrender.com/api/auth/options` | `demoEnabled` and `entraConfigured` true |
+| AI tunnel rejects anonymous calls | `curl -X POST https://<dev-domain>/rag/answer` | `401` |
+| Admin AI health | Sign in as Admin → System health | All rows UP while the Mac is running |
+| End to end | Upload a document, wait for Ready, ask a question | Answer with citations; events in Audit & activity |
+
+## Operating notes
+
+- **Cold starts:** the first request after 15 idle minutes wakes the API (~1 minute). The sign-in page says so.
+- **Neon compute budget:** the worker polls every 5 s while the API is awake; the API sleeps when idle, which
+  lets Neon scale to zero. Watch CU-hours in the Neon dashboard.
+- **Demo data:** documents uploaded to the cloud demo are stored in Neon (originals in `document_originals`).
+  Use public or invented documents only.
+- **Rollback:** Render keeps previous deploys; use *Rollback* on the service. Database rollback uses a Neon
+  branch or restore point (see `docs/backup-and-recovery.md`).
