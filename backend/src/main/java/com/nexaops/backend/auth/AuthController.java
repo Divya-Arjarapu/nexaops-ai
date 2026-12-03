@@ -72,13 +72,13 @@ public class AuthController {
             LocalAccountAuthService.Session session = localAccounts.login(
                     request == null ? null : request.username(), request == null ? null : request.password());
             LocalPrincipal principal = session.principal();
-            record(new AuditService.Actor(null, principal.displayName() + " (" + principal.username() + ")",
+            audit(new AuditService.Actor(null, principal.displayName() + " (" + principal.username() + ")",
                     principal.role()), "DEMO_SIGN_IN", AuditService.Outcome.SUCCESS, Map.of("method", "demo"));
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new DemoLoginResponse(
                     session.token(), session.expiresAt(), principal.username(), principal.displayName(),
                     List.of(principal.role())));
         } catch (LocalAuthException exception) {
-            record(AuditService.Actor.anonymous(), "DEMO_SIGN_IN", AuditService.Outcome.FAILURE,
+            audit(AuditService.Actor.anonymous(), "DEMO_SIGN_IN", AuditService.Outcome.FAILURE,
                     Map.of("username", attempted.length() > 64 ? attempted.substring(0, 64) : attempted,
                             "status", exception.status().value()));
             throw exception;
@@ -130,7 +130,7 @@ public class AuthController {
                 .body(new AuthErrorResponse(exception.getMessage()));
     }
 
-    private void record(AuditService.Actor actor, String action, AuditService.Outcome outcome, Map<String, ?> metadata) {
+    private void audit(AuditService.Actor actor, String action, AuditService.Outcome outcome, Map<String, ?> metadata) {
         AuditService auditService = audit.getIfAvailable();
         if (auditService != null) auditService.recordAs(actor, action, "USER", null, outcome, metadata);
     }

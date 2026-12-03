@@ -33,17 +33,17 @@ public class RetrievalSearchController {
             RetrievalSearchResponse response = retrievalService.search(request);
             details.put("durationMs", (System.nanoTime() - started) / 1_000_000);
             details.put("results", response.resultCount());
-            record(AuditService.Outcome.SUCCESS, details);
+            audit(AuditService.Outcome.SUCCESS, details);
             return ResponseEntity.ok(response);
         } catch (RuntimeException exception) {
             details.put("durationMs", (System.nanoTime() - started) / 1_000_000);
             details.put("error", exception.getClass().getSimpleName());
-            record(AuditService.Outcome.FAILURE, details);
+            audit(AuditService.Outcome.FAILURE, details);
             throw exception;
         }
     }
 
-    private void record(AuditService.Outcome outcome, Map<String, ?> details) {
+    private void audit(AuditService.Outcome outcome, Map<String, ?> details) {
         AuditService auditService = audit.getIfAvailable();
         if (auditService != null) auditService.record("SEARCH_QUERY", "KNOWLEDGE_BASE", null, outcome, details);
     }

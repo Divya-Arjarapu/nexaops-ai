@@ -39,10 +39,10 @@ public class AdminDocumentController {
         try {
             documentService.delete(id);
         } catch (RuntimeException exception) {
-            record("DOCUMENT_DELETE", id, AuditService.Outcome.FAILURE, Map.of("reason", safe(exception)));
+            audit("DOCUMENT_DELETE", id, AuditService.Outcome.FAILURE, Map.of("reason", safe(exception)));
             throw exception;
         }
-        record("DOCUMENT_DELETE", id, AuditService.Outcome.SUCCESS, Map.of());
+        audit("DOCUMENT_DELETE", id, AuditService.Outcome.SUCCESS, Map.of());
         return ResponseEntity.noContent().build();
     }
 
@@ -52,10 +52,10 @@ public class AdminDocumentController {
         try {
             documentService.retry(id);
         } catch (RuntimeException exception) {
-            record("DOCUMENT_RETRY", id, AuditService.Outcome.FAILURE, Map.of("reason", safe(exception)));
+            audit("DOCUMENT_RETRY", id, AuditService.Outcome.FAILURE, Map.of("reason", safe(exception)));
             throw exception;
         }
-        record("DOCUMENT_RETRY", id, AuditService.Outcome.SUCCESS, Map.of());
+        audit("DOCUMENT_RETRY", id, AuditService.Outcome.SUCCESS, Map.of());
         return ResponseEntity.accepted().build();
     }
 
@@ -64,7 +64,7 @@ public class AdminDocumentController {
         return documentService.history(parseId(documentId));
     }
 
-    private void record(String action, UUID id, AuditService.Outcome outcome, Map<String, ?> details) {
+    private void audit(String action, UUID id, AuditService.Outcome outcome, Map<String, ?> details) {
         AuditService auditService = audit.getIfAvailable();
         if (auditService != null) auditService.record(action, "DOCUMENT", id, outcome, details);
     }

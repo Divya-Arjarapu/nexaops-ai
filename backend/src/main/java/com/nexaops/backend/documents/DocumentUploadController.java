@@ -39,13 +39,13 @@ public class DocumentUploadController {
             DocumentUploadResponse response = documentUploadService.enqueue(file);
             details.put("status", response.status());
             details.put("duplicate", response.message() != null && response.message().startsWith("An identical"));
-            record(response.documentId(), "FAILED".equals(response.status())
+            audit(response.documentId(), "FAILED".equals(response.status())
                     ? AuditService.Outcome.FAILURE : AuditService.Outcome.SUCCESS, details);
             return ResponseEntity.status("READY".equals(response.status()) ? HttpStatus.OK : HttpStatus.ACCEPTED)
                     .body(response);
         } catch (RuntimeException exception) {
             details.put("reason", exception instanceof DocumentUploadException ? exception.getMessage() : "error");
-            record(null, AuditService.Outcome.FAILURE, details);
+            audit(null, AuditService.Outcome.FAILURE, details);
             throw exception;
         }
     }
@@ -55,7 +55,7 @@ public class DocumentUploadController {
         return documentUploadService.processingStatus(parseId(documentId));
     }
 
-    private void record(Object documentId, AuditService.Outcome outcome, Map<String, ?> details) {
+    private void audit(Object documentId, AuditService.Outcome outcome, Map<String, ?> details) {
         AuditService auditService = audit.getIfAvailable();
         if (auditService != null) auditService.record("DOCUMENT_UPLOAD", "DOCUMENT", documentId, outcome, details);
     }

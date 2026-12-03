@@ -48,7 +48,7 @@ public class DocumentProcessingWorker {
         MDC.put(RequestCorrelation.MDC_KEY, "job-" + job.documentId() + "-" + job.totalAttemptCount());
         long started = System.nanoTime();
         try {
-            record("DOCUMENT_PROCESSING_STARTED", job, AuditService.Outcome.SUCCESS, Map.of());
+            audit("DOCUMENT_PROCESSING_STARTED", job, AuditService.Outcome.SUCCESS, Map.of());
             DocumentUploadResponse result = uploads.processQueued(job.documentId());
             jobs.complete(job.documentId());
             Map<String, Object> details = new LinkedHashMap<>();
@@ -56,7 +56,7 @@ public class DocumentProcessingWorker {
             details.put("chunks", result.chunkCount());
             details.put("embeddedChunks", result.embeddingCount());
             if (result.pageCount() != null) details.put("pages", result.pageCount());
-            record("DOCUMENT_PROCESSING_COMPLETED", job, AuditService.Outcome.SUCCESS, details);
+            audit("DOCUMENT_PROCESSING_COMPLETED", job, AuditService.Outcome.SUCCESS, details);
         } catch (RuntimeException exception) {
             String safeMessage = exception instanceof DocumentUploadException
                     ? exception.getMessage()
@@ -64,7 +64,7 @@ public class DocumentProcessingWorker {
             logger.error("Document processing failed for document {} on attempt {}",
                     job.documentId(), job.attemptCount(), exception);
             jobs.failOrRetry(job, safeMessage);
-            record("DOCUMENT_PROCESSING_FAILED", job, AuditService.Outcome.FAILURE,
+            audit("DOCUMENT_PROCESSING_FAILED", job, AuditService.Outcome.FAILURE,
                     Map.of("durationMs", elapsedMs(started), "willRetry", job.attemptCount() < 3,
                             "reason", safeMessage));
         } finally {
@@ -73,7 +73,7 @@ public class DocumentProcessingWorker {
         }
     }
 
-    private void record(String action, ClaimedDocumentJob job, AuditService.Outcome outcome, Map<String, ?> extra) {
+    private void audit(String action, ClaimedDocumentJob job, AuditService.Outcome outcome, Map<String, ?> extra) {
         AuditService auditService = audit.getIfAvailable();
         if (auditService == null) return;
         Map<String, Object> metadata = new LinkedHashMap<>(extra);

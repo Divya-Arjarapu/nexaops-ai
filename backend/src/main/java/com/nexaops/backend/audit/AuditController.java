@@ -80,7 +80,7 @@ public class AuditController {
                 fromTime, fromTime, toTime, toTime};
         Long total = jdbc.queryForObject("SELECT count(*) FROM nexaops.audit_events " + where, Long.class, filterArgs);
 
-        List<Object> pageArgs = new ArrayList<>(List.of(filterArgs));
+        List<Object> pageArgs = new ArrayList<>(java.util.Arrays.asList(filterArgs));
         pageArgs.add(safeSize);
         pageArgs.add(safePage * safeSize);
         List<AuditEventView> items = jdbc.query("""
