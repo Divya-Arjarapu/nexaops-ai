@@ -28,6 +28,7 @@ public class RetrievalClientConfiguration {
                     request.getHeaders().setBearerAuth(tokenSigner.tokenForCurrentRequest("retrieval:search"));
                     return execution.execute(request, body);
                 })
+                .requestInterceptor(com.nexaops.backend.observability.RequestCorrelation.propagatingInterceptor())
                 .build();
     }
 
@@ -46,6 +47,7 @@ public class RetrievalClientConfiguration {
                     request.getHeaders().setBearerAuth(tokenSigner.tokenForCurrentRequest("rag:answer"));
                     return execution.execute(request, body);
                 })
+                .requestInterceptor(com.nexaops.backend.observability.RequestCorrelation.propagatingInterceptor())
                 .build();
     }
 }

@@ -28,6 +28,7 @@ public class DocumentEmbeddingClientConfiguration {
                     request.getHeaders().setBearerAuth(tokenSigner.tokenForCurrentRequest("embedding:generate"));
                     return execution.execute(request, body);
                 })
+                .requestInterceptor(com.nexaops.backend.observability.RequestCorrelation.propagatingInterceptor())
                 .build();
     }
 }

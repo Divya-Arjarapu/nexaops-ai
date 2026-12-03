@@ -13,7 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 @SpringBootTest(properties = {
-        "spring.flyway.enabled=false",
+        // Scratch/CI database only: migrations are applied so the test is self-contained.
+        "spring.flyway.enabled=true",
         "nexaops.documents.workers.enabled=false"
 })
 @EnabledIfEnvironmentVariable(named = "PHASE3_SCRATCH_TEST", matches = "true")

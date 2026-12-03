@@ -32,6 +32,7 @@ public class DocumentExtractionClientConfiguration {
                     request.getHeaders().setBearerAuth(tokenSigner.tokenForCurrentRequest("document:extract"));
                     return execution.execute(request, body);
                 })
+                .requestInterceptor(com.nexaops.backend.observability.RequestCorrelation.propagatingInterceptor())
                 .build();
     }
 }

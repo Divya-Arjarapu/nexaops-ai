@@ -43,11 +43,13 @@ public class AdminDocumentService {
         try {
             return jdbcTemplate.query("""
                     SELECT d.id, d.original_filename, d.created_at, d.status, d.status_message, d.processing_attempts,
+                           u.display_name AS uploaded_by,
                            count(c.id) AS chunk_count,
                            count(c.id) FILTER (WHERE c.embedding IS NOT NULL) AS embedded_chunk_count
                     FROM nexaops.documents d
+                    LEFT JOIN nexaops.users u ON u.id = d.uploaded_by_user_id
                     LEFT JOIN nexaops.document_chunks c ON c.document_id = d.id
-                    GROUP BY d.id, d.original_filename, d.created_at, d.status
+                    GROUP BY d.id, d.original_filename, d.created_at, d.status, u.display_name
                     ORDER BY d.created_at DESC, d.id
                     """, (result, row) -> new ManagedDocument(
                     result.getObject("id", UUID.class),
@@ -57,7 +59,8 @@ public class AdminDocumentService {
                     result.getInt("chunk_count"),
                     result.getInt("embedded_chunk_count"),
                     result.getString("status_message"),
-                    result.getInt("processing_attempts")
+                    result.getInt("processing_attempts"),
+                    result.getString("uploaded_by")
             ));
         } catch (DataAccessException exception) {
             throw new AdminDocumentException(HttpStatus.SERVICE_UNAVAILABLE,

@@ -82,6 +82,12 @@ public class InternalJwtSigner {
         if (authentication.getPrincipal() instanceof Jwt jwt) {
             subject = jwt.getSubject();
             userIssuer = jwt.getIssuer() == null ? "" : jwt.getIssuer().toString();
+        } else if (authentication.getPrincipal() instanceof com.nexaops.backend.auth.LocalPrincipal local) {
+            subject = local.username();
+            userIssuer = com.nexaops.backend.auth.LocalPrincipal.ISSUER;
+        } else if (authentication.getPrincipal() instanceof com.nexaops.backend.security.SystemPrincipal system) {
+            subject = system.getName();
+            userIssuer = com.nexaops.backend.security.SystemPrincipal.ISSUER;
         }
         if (subject == null || subject.isBlank() || userIssuer.isBlank()) {
             throw new IllegalStateException("The authenticated identity is incomplete.");

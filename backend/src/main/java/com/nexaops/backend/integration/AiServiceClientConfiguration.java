@@ -33,6 +33,7 @@ public class AiServiceClientConfiguration {
                     request.getHeaders().setBearerAuth(tokenSigner.tokenForCurrentRequest("ai:health"));
                     return execution.execute(request, body);
                 })
+                .requestInterceptor(com.nexaops.backend.observability.RequestCorrelation.propagatingInterceptor())
                 .build();
     }
 }
