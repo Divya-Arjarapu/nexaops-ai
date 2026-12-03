@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { AuditLog } from './components/AuditLog.tsx'
 import {
   fetchAiIntegrationHealth,
   type AiIntegrationHealth,
@@ -79,14 +80,17 @@ const suggestions = [
   },
 ]
 
-function App({ onSignOut, signedInAs, roles = [] }: { onSignOut?: () => void; signedInAs?: string; roles?: string[] }) {
+function App({ onSignOut, signedInAs, roles = [], authMethod }: { onSignOut?: () => void; signedInAs?: string; roles?: string[]; authMethod?: string }) {
+  const isAdmin = roles.includes('ADMIN')
+  const isMember = roles.includes('MEMBER')
+  const [auditOpen, setAuditOpen] = useState(false)
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [activeConversation, setActiveConversation] = useState('New conversation')
   const [systemHealth, setSystemHealth] = useState<AiIntegrationHealth | null>(null)
-  const [healthLoading, setHealthLoading] = useState(true)
+  const [healthLoading, setHealthLoading] = useState(isAdmin)
   const [healthError, setHealthError] = useState('')
   const [adminToken, setAdminToken] = useState<string | null>(null)
   const [answering, setAnswering] = useState(false)
@@ -115,6 +119,8 @@ function App({ onSignOut, signedInAs, roles = [] }: { onSignOut?: () => void; si
   }
 
   useEffect(() => {
+    // Detailed AI/model diagnostics are an ADMIN-only endpoint; members never call it.
+    if (!isAdmin) return
     const controller = new AbortController()
     void fetchAiIntegrationHealth(fetch, controller.signal)
       .then((result) => {
@@ -131,7 +137,7 @@ function App({ onSignOut, signedInAs, roles = [] }: { onSignOut?: () => void; si
         if (!controller.signal.aborted) setHealthLoading(false)
       })
     return () => controller.abort()
-  }, [])
+  }, [isAdmin])
 
   const overallHealth = healthError
     ? 'error'
@@ -155,6 +161,7 @@ function App({ onSignOut, signedInAs, roles = [] }: { onSignOut?: () => void; si
     setActiveConversation('New conversation')
     setSidebarOpen(false)
     setSearchOpen(false)
+    setAuditOpen(false)
   }
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
@@ -233,20 +240,21 @@ function App({ onSignOut, signedInAs, roles = [] }: { onSignOut?: () => void; si
 
         <div className="sidebar-section">
           <p className="section-label">WORKSPACE</p>
-          <button className={`nav-item ${!searchOpen ? 'nav-item-active' : ''}`} onClick={() => setSearchOpen(false)}>
+          <button className={`nav-item ${!searchOpen && !auditOpen ? 'nav-item-active' : ''}`} onClick={() => { setSearchOpen(false); setAuditOpen(false) }}>
             <span className="nav-icon">⌂</span>
             <span>AI Assistant</span>
             <span className="nav-indicator" />
           </button>
-          <button className={`nav-item ${searchOpen ? 'nav-item-active' : ''}`} onClick={() => { setSearchOpen(true); setSidebarOpen(false) }}>
+          <button className={`nav-item ${searchOpen ? 'nav-item-active' : ''}`} onClick={() => { setSearchOpen(true); setAuditOpen(false); setSidebarOpen(false) }}>
             <span className="nav-icon">▤</span>
             <span>Knowledge base</span>
             {searchOpen && <span className="nav-indicator" />}
           </button>
-          <button className="nav-item" onClick={() => window.alert('Activity analytics will be available in a future milestone.')}>
+          {isAdmin && <button className={`nav-item ${auditOpen ? 'nav-item-active' : ''}`} onClick={() => { setAuditOpen(true); setSearchOpen(false); setSidebarOpen(false) }}>
             <span className="nav-icon">▥</span>
-            <span>Activity & insights</span>
-          </button>
+            <span>Audit & activity</span>
+            {auditOpen && <span className="nav-indicator" />}
+          </button>}
         </div>
 
         <div className="sidebar-section history-section">
@@ -271,10 +279,10 @@ function App({ onSignOut, signedInAs, roles = [] }: { onSignOut?: () => void; si
           </div>
 
           <div className="profile-row">
-            <div className="avatar">N</div>
+            <div className="avatar">{(signedInAs ?? 'N').trim().charAt(0).toUpperCase()}</div>
             <div className="profile-info">
-              <strong>Workspace user</strong>
-              <span>Personal workspace</span>
+              <strong>{signedInAs ?? 'Workspace user'}</strong>
+              <span>{isAdmin ? 'Administrator' : isMember ? 'Member' : 'No role assigned'}{authMethod === 'DEMO' ? ' · demo account' : authMethod === 'ENTRA' ? ' · Microsoft Entra' : ''}</span>
             </div>
             <button
               className="icon-button profile-menu"
@@ -300,13 +308,13 @@ function App({ onSignOut, signedInAs, roles = [] }: { onSignOut?: () => void; si
             <div className="breadcrumb">
               <span>Workspace</span>
               <span className="breadcrumb-divider">/</span>
-              <strong>{searchOpen ? 'Knowledge base' : 'AI Assistant'}</strong>
+              <strong>{auditOpen ? 'Audit & activity' : searchOpen ? 'Knowledge base' : 'AI Assistant'}</strong>
             </div>
           </div>
 
           <div className="topbar-right">
             {signedInAs && <div className="signed-in-user"><span>{signedInAs}</span><button type="button" onClick={onSignOut}>Sign out</button></div>}
-            <details className="system-health">
+            {isAdmin && <details className="system-health">
               <summary className={`system-health-summary health-${overallHealth}`}>
                 <span className="health-indicator-dot" aria-hidden="true" />
                 <span className="system-health-title">System health</span>
@@ -348,12 +356,12 @@ function App({ onSignOut, signedInAs, roles = [] }: { onSignOut?: () => void; si
                   </div>
                 )}
               </div>
-            </details>
+            </details>}
             <button
               className="help-button"
               onClick={() =>
                 window.alert(
-                  'NexaOps AI is being set up. Local AI and knowledge search will be connected in upcoming steps.',
+                  'Ask questions in AI Assistant, or open Knowledge base to search passages and upload documents. Answers cite the documents they come from; if the documents do not cover a question, NexaOps says so instead of guessing.',
                 )
               }
             >
@@ -363,7 +371,7 @@ function App({ onSignOut, signedInAs, roles = [] }: { onSignOut?: () => void; si
         </header>
 
         <section className="chat-scroll-area">
-          {searchOpen ? <SemanticSearch onClose={() => setSearchOpen(false)} adminToken={adminToken} onAdminTokenChange={setAdminToken} showAdminTools={signedInAs ? roles.includes('ADMIN') : true} entraSignedIn={Boolean(signedInAs)} /> : messages.length === 0 ? (
+          {auditOpen && isAdmin ? <AuditLog onClose={() => setAuditOpen(false)} /> : searchOpen ? <SemanticSearch onClose={() => setSearchOpen(false)} adminToken={adminToken} onAdminTokenChange={setAdminToken} showAdminTools={signedInAs ? isAdmin : true} showMemberUpload={Boolean(signedInAs) && isMember && !isAdmin} entraSignedIn={Boolean(signedInAs)} /> : messages.length === 0 ? (
             <div className="welcome-container">
               <div className="welcome-eyebrow">
                 <span className="sparkle">✳</span>

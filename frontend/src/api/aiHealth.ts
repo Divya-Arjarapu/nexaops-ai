@@ -20,7 +20,11 @@ export interface AiIntegrationHealth {
   embeddingModel: ModelHealth
 }
 
-export function resolveApiBaseUrl(configuredUrl?: string): string {
+// Every API module calls resolveApiBaseUrl() without arguments, so the default must read the build-time
+// setting; otherwise a separately hosted backend (e.g. https://api.example.com/api) would be ignored.
+export function resolveApiBaseUrl(
+  configuredUrl: string | undefined = import.meta.env?.VITE_API_BASE_URL,
+): string {
   return (configuredUrl?.trim() || '/api').replace(/\/$/, '')
 }
 

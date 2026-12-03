@@ -10,14 +10,16 @@ import {
   type RagAnswerState,
 } from '../api/rag.ts'
 import { AdminDocumentManager } from './AdminDocumentManager.tsx'
+import { DocumentUpload } from './DocumentUpload.tsx'
 
 type SearchMode = 'answer' | 'passages'
 
-export function SemanticSearch({ onClose, adminToken, onAdminTokenChange, showAdminTools, entraSignedIn }: {
+export function SemanticSearch({ onClose, adminToken, onAdminTokenChange, showAdminTools, showMemberUpload = false, entraSignedIn }: {
   onClose: () => void
   adminToken: string | null
   onAdminTokenChange: (token: string | null) => void
   showAdminTools: boolean
+  showMemberUpload?: boolean
   entraSignedIn: boolean
 }) {
   const [mode, setMode] = useState<SearchMode>('answer')
@@ -49,6 +51,11 @@ export function SemanticSearch({ onClose, adminToken, onAdminTokenChange, showAd
     </div>
 
     {showAdminTools && <AdminDocumentManager token={adminToken} onTokenChange={onAdminTokenChange} entraAdmin={entraSignedIn} />}
+    {showMemberUpload && <section className="member-upload" aria-label="Add documents">
+      <p className="section-label">ADD DOCUMENTS</p>
+      <p>Upload policies or procedures you are allowed to share. They become searchable for everyone once processing finishes.</p>
+      <DocumentUpload token={null} />
+    </section>}
 
     <div className="knowledge-mode-tabs" role="group" aria-label="Knowledge request type">
       <button type="button" className={mode === 'answer' ? 'knowledge-mode-active' : ''}

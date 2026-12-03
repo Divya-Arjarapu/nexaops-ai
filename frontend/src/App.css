@@ -1543,3 +1543,45 @@ textarea:focus-visible {
 .admin-processing-history { width: 100%; margin: 8px 0; font-size: 12px; color: #5b6574; }
 .admin-processing-history li { margin: 4px 0; }
 .admin-processing-history span { display: block; color: #a23d3d; }
+
+/* Sign-in: Microsoft Entra + labelled demo accounts */
+.entra-signin .signin-primary { width: 100%; }
+.signin-hint { font-size: 13px; color: #6b7280; margin: 8px 0 0; }
+.signin-error { color: #b42318; background: #fef3f2; border: 1px solid #fecdca; border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+.signin-notice { background: #eff4ff; border: 1px solid #c7d7fe; border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+.demo-signin { margin-top: 22px; padding-top: 18px; border-top: 1px solid #e3e8f0; display: grid; gap: 10px; }
+.demo-signin-heading { display: flex; align-items: center; justify-content: space-between; }
+.demo-badge { font-size: 10px; letter-spacing: .08em; font-weight: 700; color: #92400e; background: #fef3c7; border-radius: 999px; padding: 3px 8px; }
+.demo-signin label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: #344054; }
+.demo-signin input { padding: 10px 12px; border: 1px solid #d0d5dd; border-radius: 8px; font: inherit; }
+.demo-signin button { background: #101828 !important; }
+
+/* Member upload panel */
+.member-upload { border: 1px solid #e3e8f0; border-radius: 14px; padding: 18px; margin-bottom: 18px; background: #fbfcfe; }
+.member-upload p { color: #5d6675; font-size: 14px; }
+
+/* Audit & activity */
+.audit-log { padding: 32px clamp(16px, 4vw, 48px); max-width: 1180px; margin: 0 auto; width: 100%; }
+.metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 18px 0; }
+.metric-card { border: 1px solid #e3e8f0; border-radius: 12px; padding: 14px 16px; background: white; display: grid; gap: 4px; }
+.metric-card span { font-size: 12px; color: #6b7280; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.metric-card strong { font-size: 26px; color: #101828; }
+.metric-card small { color: #6b7280; }
+.audit-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-bottom: 14px; }
+.audit-filters label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: #344054; }
+.audit-filters input, .audit-filters select { padding: 8px 10px; border: 1px solid #d0d5dd; border-radius: 8px; font: inherit; font-size: 13px; background: white; }
+.audit-filters button, .audit-pager button { padding: 9px 14px; border: 0; border-radius: 8px; background: #2356ce; color: white; font-weight: 600; cursor: pointer; }
+.audit-filters button:disabled, .audit-pager button:disabled { opacity: .5; cursor: default; }
+.audit-table-wrap { overflow-x: auto; border: 1px solid #e3e8f0; border-radius: 12px; background: white; }
+.audit-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.audit-table th { text-align: left; padding: 10px 12px; background: #f8fafc; color: #475467; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; position: sticky; top: 0; }
+.audit-table td { padding: 10px 12px; border-top: 1px solid #eef2f6; vertical-align: top; }
+.audit-table td small { display: block; color: #6b7280; margin-top: 2px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.audit-table code { font-size: 12px; color: #475467; }
+.outcome-badge { font-size: 11px; font-weight: 700; border-radius: 999px; padding: 3px 8px; }
+.outcome-success { background: #ecfdf3; color: #067647; }
+.outcome-failure { background: #fef3f2; color: #b42318; }
+.outcome-denied { background: #fffaeb; color: #b54708; }
+.audit-pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; font-size: 13px; color: #475467; }
+.audit-error { color: #b42318; }
+@media (max-width: 640px) { .audit-log { padding: 20px 12px; } .audit-filters label { flex: 1 1 140px; } }
