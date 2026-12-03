@@ -16,6 +16,10 @@ class Settings:
     postgres_database: str = "nexaops"
     postgres_user: str = "nexaops"
     postgres_password: str = ""
+    internal_token_issuer: str = "nexaops-backend"
+    internal_token_audience: str = "nexaops-ai-service"
+    internal_token_key_id: str = "local-key"
+    internal_token_public_key_path: str = ""
     retrieval_db_connect_timeout_seconds: float = 3.0
     retrieval_db_query_timeout_seconds: float = 10.0
     retrieval_query_max_chars: int = 2000
@@ -45,6 +49,10 @@ class Settings:
             postgres_database=os.getenv("POSTGRES_DB", cls.postgres_database),
             postgres_user=os.getenv("POSTGRES_USER", cls.postgres_user),
             postgres_password=os.getenv("POSTGRES_PASSWORD", ""),
+            internal_token_issuer=os.getenv("AI_INTERNAL_JWT_ISSUER", cls.internal_token_issuer),
+            internal_token_audience=os.getenv("AI_INTERNAL_JWT_AUDIENCE", cls.internal_token_audience),
+            internal_token_key_id=os.getenv("AI_INTERNAL_JWT_KEY_ID", cls.internal_token_key_id),
+            internal_token_public_key_path=os.getenv("AI_INTERNAL_JWT_PUBLIC_KEY_PATH", ""),
             retrieval_db_connect_timeout_seconds=float(
                 os.getenv("RETRIEVAL_DB_CONNECT_TIMEOUT_SECONDS", "3")
             ),

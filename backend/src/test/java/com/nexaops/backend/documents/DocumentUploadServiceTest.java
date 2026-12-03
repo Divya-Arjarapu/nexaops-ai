@@ -3,6 +3,7 @@ package com.nexaops.backend.documents;
 import java.util.List;
 import java.util.UUID;
 
+import com.nexaops.backend.security.AuthenticatedUserRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
@@ -24,16 +25,17 @@ class DocumentUploadServiceTest {
         DocumentExtractionClient extractor = mock(DocumentExtractionClient.class);
         DocumentPersistenceService persistence = mock(DocumentPersistenceService.class);
         DocumentEmbeddingService embeddingService = mock(DocumentEmbeddingService.class);
+        AuthenticatedUserRegistry userRegistry = mock(AuthenticatedUserRegistry.class);
         when(extractor.extract(any())).thenReturn(new DocumentExtractionResponse(
                 "notes.txt", "text/plain", List.of(new ExtractedPage(null, "A short document body.")), 22, null
         ));
         UUID id = UUID.randomUUID();
-        when(persistence.createUploadedDocument(any())).thenReturn(id);
+        when(persistence.createUploadedDocument(any(), eq(null))).thenReturn(id);
         when(embeddingService.generate(id)).thenReturn(new DocumentEmbeddingResponse(
                 id, "nomic-embed-text", 1, 1, 0, 0, "READY", "complete"
         ));
         DocumentUploadService service = new DocumentUploadService(
-                new DocumentUploadValidator(1024), extractor, new DocumentChunker(100, 3), persistence, embeddingService
+                new DocumentUploadValidator(1024), extractor, new DocumentChunker(100, 3), persistence, embeddingService, userRegistry
         );
         MockMultipartFile file = new MockMultipartFile("file", "notes.txt", "text/plain", "A short document body.".getBytes());
 
@@ -43,7 +45,7 @@ class DocumentUploadServiceTest {
         assertEquals("READY", response.status());
         assertEquals(1, response.chunkCount());
         assertEquals(1, response.embeddingCount());
-        verify(persistence).createUploadedDocument(any());
+        verify(persistence).createUploadedDocument(any(), eq(null));
         verify(persistence).storeChunks(eq(id), anyList());
         verify(embeddingService).generate(id);
         verify(persistence).updateStatus(id, DocumentProcessingStatus.PROCESSING, "Extracting and embedding document text.");
@@ -54,15 +56,16 @@ class DocumentUploadServiceTest {
         DocumentExtractionClient extractor = mock(DocumentExtractionClient.class);
         DocumentPersistenceService persistence = mock(DocumentPersistenceService.class);
         DocumentEmbeddingService embeddingService = mock(DocumentEmbeddingService.class);
+        AuthenticatedUserRegistry userRegistry = mock(AuthenticatedUserRegistry.class);
         when(extractor.extract(any())).thenReturn(new DocumentExtractionResponse(
                 "empty.txt", "text/plain", List.of(new ExtractedPage(null, "  \n ")), 4, null
         ));
         UUID id = UUID.randomUUID();
-        when(persistence.createUploadedDocument(any())).thenReturn(id);
+        when(persistence.createUploadedDocument(any(), eq(null))).thenReturn(id);
 
         DocumentUploadException exception = assertThrows(DocumentUploadException.class,
                 () -> new DocumentUploadService(new DocumentUploadValidator(1024), extractor,
-                        new DocumentChunker(100, 3), persistence, embeddingService)
+                        new DocumentChunker(100, 3), persistence, embeddingService, userRegistry)
                         .upload(new MockMultipartFile("file", "empty.txt", "text/plain", "body".getBytes())));
 
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, exception.status());
@@ -76,8 +79,9 @@ class DocumentUploadServiceTest {
         DocumentExtractionClient extractor = mock(DocumentExtractionClient.class);
         DocumentPersistenceService persistence = mock(DocumentPersistenceService.class);
         DocumentEmbeddingService embeddingService = mock(DocumentEmbeddingService.class);
+        AuthenticatedUserRegistry userRegistry = mock(AuthenticatedUserRegistry.class);
         DocumentUploadService service = new DocumentUploadService(
-                new DocumentUploadValidator(100), extractor, new DocumentChunker(20, 2), persistence, embeddingService
+                new DocumentUploadValidator(100), extractor, new DocumentChunker(20, 2), persistence, embeddingService, userRegistry
         );
 
         DocumentUploadException error = assertThrows(DocumentUploadException.class,
@@ -85,7 +89,7 @@ class DocumentUploadServiceTest {
 
         assertEquals(HttpStatus.UNSUPPORTED_MEDIA_TYPE, error.status());
         verify(extractor, never()).extract(any());
-        verify(persistence, never()).createUploadedDocument(any());
+        verify(persistence, never()).createUploadedDocument(any(), any());
     }
 
     @Test
@@ -93,11 +97,12 @@ class DocumentUploadServiceTest {
         DocumentExtractionClient extractor = mock(DocumentExtractionClient.class);
         DocumentPersistenceService persistence = mock(DocumentPersistenceService.class);
         DocumentEmbeddingService embeddingService = mock(DocumentEmbeddingService.class);
+        AuthenticatedUserRegistry userRegistry = mock(AuthenticatedUserRegistry.class);
         UUID id = UUID.randomUUID();
-        when(persistence.createUploadedDocument(any())).thenReturn(id);
+        when(persistence.createUploadedDocument(any(), eq(null))).thenReturn(id);
         when(extractor.extract(any())).thenThrow(new DocumentUploadException(HttpStatus.SERVICE_UNAVAILABLE, "Extraction service offline."));
         DocumentUploadService service = new DocumentUploadService(
-                new DocumentUploadValidator(100), extractor, new DocumentChunker(20, 2), persistence, embeddingService
+                new DocumentUploadValidator(100), extractor, new DocumentChunker(20, 2), persistence, embeddingService, userRegistry
         );
 
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, assertThrows(DocumentUploadException.class,
@@ -110,9 +115,10 @@ class DocumentUploadServiceTest {
         DocumentExtractionClient extractor = mock(DocumentExtractionClient.class);
         DocumentPersistenceService persistence = mock(DocumentPersistenceService.class);
         DocumentEmbeddingService embeddingService = mock(DocumentEmbeddingService.class);
+        AuthenticatedUserRegistry userRegistry = mock(AuthenticatedUserRegistry.class);
         UUID id = UUID.randomUUID();
         DocumentUploadException upstream = new DocumentUploadException(HttpStatus.SERVICE_UNAVAILABLE, "Ollama unavailable.");
-        when(persistence.createUploadedDocument(any())).thenReturn(id);
+        when(persistence.createUploadedDocument(any(), eq(null))).thenReturn(id);
         when(extractor.extract(any())).thenReturn(new DocumentExtractionResponse(
                 "notes.txt", "text/plain", List.of(new ExtractedPage(null, "body")), 4, null
         ));
@@ -120,7 +126,7 @@ class DocumentUploadServiceTest {
 
         DocumentUploadException thrown = assertThrows(DocumentUploadException.class,
                 () -> new DocumentUploadService(new DocumentUploadValidator(100), extractor,
-                        new DocumentChunker(100, 2), persistence, embeddingService)
+                        new DocumentChunker(100, 2), persistence, embeddingService, userRegistry)
                         .upload(new MockMultipartFile("file", "notes.txt", "text/plain", "body".getBytes())));
 
         assertEquals(upstream, thrown);

@@ -1,5 +1,6 @@
 import { resolveApiBaseUrl } from './aiHealth.ts'
 import { uploadDocument, type DocumentUploadResult } from './documents.ts'
+import { getApiAccessToken } from '../auth/apiToken.ts'
 
 export type AdminLoginResult = { token: string; expiresAt: string }
 export type ManagedDocument = {
@@ -37,9 +38,10 @@ export async function loginAdmin(
   return body
 }
 
-export async function listAdminDocuments(token: string, fetcher: typeof fetch = fetch): Promise<ManagedDocument[]> {
+export async function listAdminDocuments(token: string | null, fetcher: typeof fetch = fetch): Promise<ManagedDocument[]> {
+  const accessToken = token ?? await getApiAccessToken()
   const response = await fetcher(`${resolveApiBaseUrl()}/admin/documents`, {
-    headers: authHeaders(token), cache: 'no-store',
+    headers: authHeaders(accessToken), cache: 'no-store',
   })
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok) throw responseError(response.status, body, 'The document list could not be loaded.')
@@ -51,15 +53,16 @@ export async function listAdminDocuments(token: string, fetcher: typeof fetch = 
 
 export async function uploadAdminDocument(
   file: File,
-  token: string,
+  token: string | null,
   fetcher: typeof fetch = fetch,
 ): Promise<DocumentUploadResult> {
-  return uploadDocument(file, fetcher, token)
+  return uploadDocument(file, fetcher, token ?? await getApiAccessToken() ?? undefined)
 }
 
-export async function deleteAdminDocument(token: string, documentId: string, fetcher: typeof fetch = fetch): Promise<void> {
+export async function deleteAdminDocument(token: string | null, documentId: string, fetcher: typeof fetch = fetch): Promise<void> {
+  const accessToken = token ?? await getApiAccessToken()
   const response = await fetcher(`${resolveApiBaseUrl()}/admin/documents/${encodeURIComponent(documentId)}`, {
-    method: 'DELETE', headers: authHeaders(token),
+    method: 'DELETE', headers: authHeaders(accessToken),
   })
   if (!response.ok) {
     const body: unknown = await response.json().catch(() => null)
@@ -81,8 +84,8 @@ export function confirmDocumentRemoval(filename: string, confirmAction: (message
   return confirmAction(`Remove “${filename}” and its stored passages? This cannot be undone.`)
 }
 
-function authHeaders(token: string): HeadersInit {
-  return { Authorization: `Bearer ${token}`, Accept: 'application/json' }
+function authHeaders(token: string | null): HeadersInit {
+  return { ...(token ? { Authorization: `Bearer ${token}` } : {}), Accept: 'application/json' }
 }
 
 function responseError(status: number, body: unknown, fallback: string): AdminApiError {

@@ -7,6 +7,7 @@ from app.main import app
 from app.ollama_embeddings import OllamaEmbeddingClient
 from app.routes.embeddings import get_embedding_client
 from app.routes.health import get_settings
+from app.security import InternalIdentity, require_embedding_generation
 
 
 def _post(handler, payload: dict) -> httpx.Response:
@@ -39,6 +40,9 @@ def _mock_client(handler, *, max_batch: int = 3) -> OllamaEmbeddingClient:
 
 def _run(payload: dict, handler, *, settings: Settings | None = None, max_batch: int = 3):
     app.dependency_overrides[get_settings] = lambda: settings or _settings()
+    app.dependency_overrides[require_embedding_generation] = lambda: InternalIdentity(
+        "test-user", "https://issuer.test", ("MEMBER",), "embedding:generate"
+    )
     app.dependency_overrides[get_embedding_client] = lambda: _mock_client(
         handler, max_batch=max_batch
     )

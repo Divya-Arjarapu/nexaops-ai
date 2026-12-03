@@ -3,7 +3,7 @@ import { AdminApiError, uploadAdminDocument } from '../api/admin.ts'
 import { validateDocumentFile, type DocumentUploadResult } from '../api/documents.ts'
 
 export function DocumentUpload({ token, onUploaded, onSessionExpired }: {
-  token: string
+  token: string | null
   onUploaded?: (result: DocumentUploadResult) => void
   onSessionExpired?: () => void
 }) {

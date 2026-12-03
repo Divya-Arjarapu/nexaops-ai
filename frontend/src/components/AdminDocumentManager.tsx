@@ -13,9 +13,10 @@ import { DocumentUpload } from './DocumentUpload.tsx'
 type Props = {
   token: string | null
   onTokenChange: (token: string | null) => void
+  entraAdmin?: boolean
 }
 
-export function AdminDocumentManager({ token, onTokenChange }: Props) {
+export function AdminDocumentManager({ token, onTokenChange, entraAdmin = false }: Props) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [loginBusy, setLoginBusy] = useState(false)
@@ -25,7 +26,7 @@ export function AdminDocumentManager({ token, onTokenChange }: Props) {
   const [listError, setListError] = useState('')
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
-  const refreshDocuments = useCallback(async (activeToken: string) => {
+  const refreshDocuments = useCallback(async (activeToken: string | null) => {
     setListBusy(true)
     setListError('')
     try {
@@ -44,10 +45,10 @@ export function AdminDocumentManager({ token, onTokenChange }: Props) {
   }, [onTokenChange])
 
   useEffect(() => {
-    if (!token) return
+    if (!token && !entraAdmin) return
     const timeout = window.setTimeout(() => void refreshDocuments(token), 0)
     return () => window.clearTimeout(timeout)
-  }, [token, refreshDocuments])
+  }, [token, entraAdmin, refreshDocuments])
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -75,7 +76,7 @@ export function AdminDocumentManager({ token, onTokenChange }: Props) {
   }
 
   async function removeDocument(document: ManagedDocument) {
-    if (!token || deletingId) return
+    if ((!token && !entraAdmin) || deletingId) return
     const confirmed = confirmDocumentRemoval(document.filename, window.confirm.bind(window))
     if (!confirmed) return
     setDeletingId(document.documentId)
@@ -103,10 +104,10 @@ export function AdminDocumentManager({ token, onTokenChange }: Props) {
         <h2 id="admin-documents-title">Document management</h2>
         <p>Sign in to add and manage knowledge documents. Search and answers remain available.</p>
       </div>
-      {token && <button className="admin-logout-button" type="button" onClick={() => void signOut()}>Sign out</button>}
+      {token && !entraAdmin && <button className="admin-logout-button" type="button" onClick={() => void signOut()}>Sign out</button>}
     </div>
 
-    {!token ? <form className="admin-login-form" onSubmit={(event) => void signIn(event)}>
+    {!token && !entraAdmin ? <form className="admin-login-form" onSubmit={(event) => void signIn(event)}>
       <label>Admin username<input autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} required disabled={loginBusy} /></label>
       <label>Admin password<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required disabled={loginBusy} /></label>
       <button className="send-button" type="submit" disabled={loginBusy || !username.trim() || !password}>{loginBusy ? 'Signing in…' : 'Sign in'}</button>

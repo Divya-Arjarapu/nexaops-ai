@@ -3,7 +3,7 @@ package com.nexaops.backend.documents;
 import java.util.UUID;
 
 import com.nexaops.backend.admin.AdminAuthService;
-import com.nexaops.backend.admin.AdminSecurityConfiguration;
+import com.nexaops.backend.security.EntraSecurityConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -21,7 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = DocumentUploadController.class, properties = {
         "nexaops.admin.username=test-admin", "nexaops.admin.password=test-secret"
 })
-@Import({AdminSecurityConfiguration.class, AdminAuthService.class})
+@Import({EntraSecurityConfiguration.class, AdminAuthService.class})
 class DocumentUploadControllerTest {
 
     @Autowired

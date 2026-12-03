@@ -13,10 +13,12 @@ import { AdminDocumentManager } from './AdminDocumentManager.tsx'
 
 type SearchMode = 'answer' | 'passages'
 
-export function SemanticSearch({ onClose, adminToken, onAdminTokenChange }: {
+export function SemanticSearch({ onClose, adminToken, onAdminTokenChange, showAdminTools, entraSignedIn }: {
   onClose: () => void
   adminToken: string | null
   onAdminTokenChange: (token: string | null) => void
+  showAdminTools: boolean
+  entraSignedIn: boolean
 }) {
   const [mode, setMode] = useState<SearchMode>('answer')
   const [query, setQuery] = useState('')
@@ -46,7 +48,7 @@ export function SemanticSearch({ onClose, adminToken, onAdminTokenChange }: {
       <button className="icon-button" type="button" aria-label="Return to assistant" onClick={onClose}>×</button>
     </div>
 
-    <AdminDocumentManager token={adminToken} onTokenChange={onAdminTokenChange} />
+    {showAdminTools && <AdminDocumentManager token={adminToken} onTokenChange={onAdminTokenChange} entraAdmin={entraSignedIn} />}
 
     <div className="knowledge-mode-tabs" role="group" aria-label="Knowledge request type">
       <button type="button" className={mode === 'answer' ? 'knowledge-mode-active' : ''}

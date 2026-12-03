@@ -9,6 +9,7 @@ from app.schemas import (
     OllamaServerCheck,
     ServiceHealthResponse,
 )
+from app.security import require_ai_health
 
 router = APIRouter()
 
@@ -32,6 +33,7 @@ async def health() -> ServiceHealthResponse:
     responses={503: {"model": OllamaDiagnosticResponse}},
 )
 async def ollama_health(
+    _identity=Depends(require_ai_health),
     settings: Settings = Depends(get_settings),
     client: OllamaClient = Depends(get_ollama_client),
 ) -> OllamaDiagnosticResponse | JSONResponse:

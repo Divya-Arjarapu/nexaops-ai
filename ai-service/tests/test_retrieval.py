@@ -8,6 +8,7 @@ from app.ollama_embeddings import EmbeddingBatch, OllamaEmbeddingError
 from app.retrieval import RetrievalError, RetrievalService
 from app.retrieval_store import PostgresVectorStore, RetrievalStoreError
 from app.routes.retrieval import get_retrieval_service
+from app.security import InternalIdentity, require_retrieval_search
 
 
 def _post(payload: dict) -> httpx.Response:
@@ -71,6 +72,9 @@ def _service(embedding=None, store=None, **settings):
 
 def _request(payload, service):
     app.dependency_overrides[get_retrieval_service] = lambda: service
+    app.dependency_overrides[require_retrieval_search] = lambda: InternalIdentity(
+        "test-user", "https://issuer.test", ("MEMBER",), "retrieval:search"
+    )
     try:
         return _post(payload)
     finally:

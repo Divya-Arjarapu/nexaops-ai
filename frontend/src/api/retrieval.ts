@@ -1,4 +1,5 @@
 import { resolveApiBaseUrl } from './aiHealth.ts'
+import { getApiAccessToken } from '../auth/apiToken.ts'
 
 export type RetrievalResult = {
   documentId: string
@@ -30,9 +31,10 @@ export async function searchKnowledge(
   input: RetrievalSearchInput,
   fetcher: typeof fetch = fetch,
 ): Promise<RetrievalSearchResponse> {
+  const token = await getApiAccessToken()
   const response = await fetcher(`${resolveApiBaseUrl()}/retrieval/search`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify({ query: input.query.trim(), top_k: input.topK }),
   })
   const body: unknown = await response.json().catch(() => null)

@@ -7,6 +7,7 @@ from app.retrieval import RetrievalError, RetrievalService
 from app.routes.health import get_settings
 from app.routes.retrieval import get_retrieval_service
 from app.schemas import RagAnswerRequest, RagAnswerResponse
+from app.security import require_rag_answer
 
 router = APIRouter()
 
@@ -33,6 +34,7 @@ def get_rag_answer_service(
 @router.post(
     "/rag/answer",
     response_model=RagAnswerResponse,
+    dependencies=[Depends(require_rag_answer)],
     responses={422: {}, 502: {}, 503: {}},
 )
 async def answer(

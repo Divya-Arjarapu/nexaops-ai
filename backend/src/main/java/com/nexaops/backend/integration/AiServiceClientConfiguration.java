@@ -3,6 +3,7 @@ package com.nexaops.backend.integration;
 import java.net.http.HttpClient;
 import java.time.Duration;
 
+import com.nexaops.backend.integration.InternalJwtSigner;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,7 +17,8 @@ public class AiServiceClientConfiguration {
     RestClient aiServiceRestClient(
             @Value("${nexaops.ai-service.base-url}") String baseUrl,
             @Value("${nexaops.ai-service.connect-timeout}") Duration connectTimeout,
-            @Value("${nexaops.ai-service.read-timeout}") Duration readTimeout
+            @Value("${nexaops.ai-service.read-timeout}") Duration readTimeout,
+            InternalJwtSigner tokenSigner
     ) {
         HttpClient httpClient = HttpClient.newBuilder()
                 .connectTimeout(connectTimeout)
@@ -27,6 +29,10 @@ public class AiServiceClientConfiguration {
         return RestClient.builder()
                 .baseUrl(baseUrl)
                 .requestFactory(requestFactory)
+                .requestInterceptor((request, body, execution) -> {
+                    request.getHeaders().setBearerAuth(tokenSigner.tokenForCurrentRequest("ai:health"));
+                    return execution.execute(request, body);
+                })
                 .build();
     }
 }

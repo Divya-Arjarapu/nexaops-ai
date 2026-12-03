@@ -7,6 +7,7 @@ from app.retrieval_store import PostgresVectorStore
 from app.routes.embeddings import get_embedding_client
 from app.routes.health import get_settings
 from app.schemas import RetrievalSearchRequest, RetrievalSearchResponse
+from app.security import require_retrieval_search
 
 router = APIRouter()
 
@@ -41,6 +42,7 @@ def get_retrieval_service(
 @router.post(
     "/retrieval/search",
     response_model=RetrievalSearchResponse,
+    dependencies=[Depends(require_retrieval_search)],
     responses={422: {}, 502: {}, 503: {}},
 )
 async def search(

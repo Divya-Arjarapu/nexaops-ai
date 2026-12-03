@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -20,17 +21,29 @@ public class AdminAuthService {
 
     private final String configuredUsername;
     private final String configuredPassword;
+    private final boolean legacyEnabled;
     private final ConcurrentHashMap<String, Instant> sessions = new ConcurrentHashMap<>();
 
+    @Autowired
     public AdminAuthService(
             @Value("${nexaops.admin.username:}") String configuredUsername,
-            @Value("${nexaops.admin.password:}") String configuredPassword
+            @Value("${nexaops.admin.password:}") String configuredPassword,
+            @Value("${nexaops.security.legacy-admin-enabled:true}") boolean legacyEnabled
     ) {
         this.configuredUsername = configuredUsername;
         this.configuredPassword = configuredPassword;
+        this.legacyEnabled = legacyEnabled;
+    }
+
+    public AdminAuthService(String configuredUsername, String configuredPassword) {
+        this(configuredUsername, configuredPassword, true);
     }
 
     public AdminLoginResponse login(String username, String password) {
+        if (!legacyEnabled) {
+            throw new AdminAuthException(HttpStatus.GONE,
+                    "Legacy admin sign-in is disabled. Use your Microsoft Entra account.");
+        }
         if (configuredUsername.isBlank() || configuredPassword.isBlank()) {
             throw new AdminAuthException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Admin sign-in is not configured. Set NEXAOPS_ADMIN_USERNAME and NEXAOPS_ADMIN_PASSWORD for the backend.");
@@ -48,7 +61,7 @@ public class AdminAuthService {
     }
 
     public boolean isValid(String token) {
-        if (token == null || token.isBlank()) return false;
+        if (!legacyEnabled || token == null || token.isBlank()) return false;
         Instant expiresAt = sessions.get(token);
         if (expiresAt == null) return false;
         if (Instant.now().isBefore(expiresAt)) return true;

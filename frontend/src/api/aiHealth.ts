@@ -1,3 +1,5 @@
+import { getApiAccessToken } from '../auth/apiToken.ts'
+
 export type HealthStatus = 'UP' | 'DOWN' | 'UNKNOWN'
 
 export interface ComponentHealth {
@@ -55,8 +57,9 @@ export async function fetchAiIntegrationHealth(
   fetcher: typeof fetch = fetch,
   signal?: AbortSignal,
 ): Promise<AiIntegrationHealth> {
+  const token = await getApiAccessToken()
   const response = await fetcher(`${apiBaseUrl}/ai/health`, {
-    headers: { Accept: 'application/json' },
+    headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     cache: 'no-store',
     signal,
   })

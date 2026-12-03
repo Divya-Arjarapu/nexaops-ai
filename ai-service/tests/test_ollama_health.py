@@ -3,6 +3,7 @@ import httpx
 from app.main import app
 from app.ollama_client import OllamaClient
 from app.routes.health import get_ollama_client
+from app.security import InternalIdentity, require_ai_health
 from tests.helpers import get_response
 
 
@@ -19,6 +20,9 @@ def test_ollama_connectivity_failure_is_reported(monkeypatch) -> None:
 
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://ollama.test")
     app.dependency_overrides[get_ollama_client] = lambda: _client_for(unavailable)
+    app.dependency_overrides[require_ai_health] = lambda: InternalIdentity(
+        "test-user", "https://issuer.test", ("ADMIN",), "ai:health"
+    )
     try:
         response = get_response(app, "/health/ollama")
     finally:
@@ -43,6 +47,9 @@ def test_missing_model_reports_manual_install_command(monkeypatch) -> None:
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://ollama.test")
     app.dependency_overrides[get_ollama_client] = lambda: _client_for(
         models_without_embedding
+    )
+    app.dependency_overrides[require_ai_health] = lambda: InternalIdentity(
+        "test-user", "https://issuer.test", ("ADMIN",), "ai:health"
     )
     try:
         response = get_response(app, "/health/ollama")
@@ -75,6 +82,9 @@ def test_available_models_include_implicit_latest_tag(monkeypatch) -> None:
 
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://ollama.test")
     app.dependency_overrides[get_ollama_client] = lambda: _client_for(installed_models)
+    app.dependency_overrides[require_ai_health] = lambda: InternalIdentity(
+        "test-user", "https://issuer.test", ("ADMIN",), "ai:health"
+    )
     try:
         response = get_response(app, "/health/ollama")
     finally:

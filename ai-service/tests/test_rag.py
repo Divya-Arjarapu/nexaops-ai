@@ -10,6 +10,7 @@ from app.rag import RagAnswerError, RagAnswerService
 from app.retrieval import RetrievalError
 from app.routes.rag import get_rag_answer_service
 from app.schemas import RetrievalResult, RetrievalSearchResponse
+from app.security import InternalIdentity, require_rag_answer
 
 
 def _result(chunk_id="chunk-17", filename="access-policy.pdf"):
@@ -72,6 +73,9 @@ def _post(payload, service):
             return await client.post("/rag/answer", json=payload)
 
     app.dependency_overrides[get_rag_answer_service] = lambda: service
+    app.dependency_overrides[require_rag_answer] = lambda: InternalIdentity(
+        "test-user", "https://issuer.test", ("MEMBER",), "rag:answer"
+    )
     try:
         return asyncio.run(send_request())
     finally:

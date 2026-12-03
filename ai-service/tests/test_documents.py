@@ -5,6 +5,7 @@ from pypdf import PdfWriter
 
 from app.main import app
 from app.routes import documents as document_routes
+from app.security import InternalIdentity, require_document_extraction
 from tests.helpers import get_response
 
 
@@ -69,6 +70,9 @@ def _upload(
             transport=httpx.ASGITransport(app=app),
             base_url="http://testserver",
         ) as client:
+            app.dependency_overrides[require_document_extraction] = lambda: InternalIdentity(
+                "test-user", "https://issuer.test", ("MEMBER",), "document:extract"
+            )
             return await client.post(
                 "/documents/extract",
                 files={"file": (name, content, content_type)},
@@ -76,7 +80,10 @@ def _upload(
 
     import asyncio
 
-    return asyncio.run(send_request())
+    try:
+        return asyncio.run(send_request())
+    finally:
+        app.dependency_overrides.clear()
 
 
 def test_extracts_plain_text_and_sanitizes_filename() -> None:

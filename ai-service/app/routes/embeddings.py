@@ -4,6 +4,7 @@ from app.config import Settings
 from app.ollama_embeddings import OllamaEmbeddingClient, OllamaEmbeddingError
 from app.routes.health import get_settings
 from app.schemas import EmbeddingRequest, EmbeddingResponse
+from app.security import require_embedding_generation
 
 router = APIRouter()
 
@@ -20,6 +21,7 @@ def get_embedding_client(settings: Settings = Depends(get_settings)) -> OllamaEm
 @router.post(
     "/embeddings/generate",
     response_model=EmbeddingResponse,
+    dependencies=[Depends(require_embedding_generation)],
     responses={400: {}, 502: {}, 503: {}},
 )
 async def generate_embeddings(

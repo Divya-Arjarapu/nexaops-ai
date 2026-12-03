@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import {
   fetchAiIntegrationHealth,
   type AiIntegrationHealth,
@@ -7,12 +7,15 @@ import {
   type ModelHealth,
 } from './api/aiHealth.ts'
 import { SemanticSearch } from './components/SemanticSearch.tsx'
+import { configureApiTokenProvider } from './auth/apiToken.ts'
+import { requestRagAnswer, type RagCitation } from './api/rag.ts'
 import './App.css'
 
 type Message = {
   id: number
   role: 'user' | 'assistant'
   content: string
+  citations?: RagCitation[]
 }
 
 type HealthRowCheck = ComponentHealth | ModelHealth
@@ -76,7 +79,7 @@ const suggestions = [
   },
 ]
 
-function App() {
+function App({ onSignOut, signedInAs, roles = [] }: { onSignOut?: () => void; signedInAs?: string; roles?: string[] }) {
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -86,6 +89,14 @@ function App() {
   const [healthLoading, setHealthLoading] = useState(true)
   const [healthError, setHealthError] = useState('')
   const [adminToken, setAdminToken] = useState<string | null>(null)
+  const [answering, setAnswering] = useState(false)
+  const requestId = useRef(0)
+
+  useEffect(() => {
+    if (signedInAs) return
+    configureApiTokenProvider(async () => adminToken)
+    return () => configureApiTokenProvider(null)
+  }, [adminToken, signedInAs])
 
   async function refreshHealth() {
     setHealthLoading(true)
@@ -137,6 +148,8 @@ function App() {
   }[overallHealth]
 
   function startNewChat() {
+    requestId.current += 1
+    setAnswering(false)
     setMessages([])
     setInput('')
     setActiveConversation('New conversation')
@@ -144,7 +157,7 @@ function App() {
     setSearchOpen(false)
   }
 
-  function sendMessage(event: FormEvent<HTMLFormElement>) {
+  async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
     const content = input.trim()
@@ -158,11 +171,29 @@ function App() {
 
     setMessages((previous) => [...previous, userMessage])
     setInput('')
+    const thisRequest = ++requestId.current
+    setAnswering(true)
     setActiveConversation(
       content.length > 32 ? `${content.slice(0, 32)}…` : content,
     )
 
-    // The real AI response will be connected to our backend in a later step.
+    try {
+      const response = await requestRagAnswer({ query: content, topK: 5 })
+      if (thisRequest === requestId.current) {
+        setMessages((previous) => [...previous, {
+          id: Date.now(), role: 'assistant', content: response.answer, citations: response.citations,
+        }])
+      }
+    } catch (error) {
+      if (thisRequest === requestId.current) {
+        setMessages((previous) => [...previous, {
+          id: Date.now(), role: 'assistant',
+          content: error instanceof Error ? error.message : 'The answer request could not be completed.',
+        }])
+      }
+    } finally {
+      if (thisRequest === requestId.current) setAnswering(false)
+    }
   }
 
   return (
@@ -274,6 +305,7 @@ function App() {
           </div>
 
           <div className="topbar-right">
+            {signedInAs && <div className="signed-in-user"><span>{signedInAs}</span><button type="button" onClick={onSignOut}>Sign out</button></div>}
             <details className="system-health">
               <summary className={`system-health-summary health-${overallHealth}`}>
                 <span className="health-indicator-dot" aria-hidden="true" />
@@ -331,7 +363,7 @@ function App() {
         </header>
 
         <section className="chat-scroll-area">
-          {searchOpen ? <SemanticSearch onClose={() => setSearchOpen(false)} adminToken={adminToken} onAdminTokenChange={setAdminToken} /> : messages.length === 0 ? (
+          {searchOpen ? <SemanticSearch onClose={() => setSearchOpen(false)} adminToken={adminToken} onAdminTokenChange={setAdminToken} showAdminTools={signedInAs ? roles.includes('ADMIN') : true} entraSignedIn={Boolean(signedInAs)} /> : messages.length === 0 ? (
             <div className="welcome-container">
               <div className="welcome-eyebrow">
                 <span className="sparkle">✳</span>
@@ -413,11 +445,9 @@ function App() {
                       {message.role === 'user' ? 'You' : 'NexaOps AI'}
                     </span>
                     <p>{message.content}</p>
-                    {message.role === 'user' && (
-                      <span className="message-note">
-                        Message received. AI responses will be connected next.
-                      </span>
-                    )}
+                    {message.citations && message.citations.length > 0 && <div className="message-citations" aria-label="Answer sources">
+                      {message.citations.map((citation) => <span key={citation.sourceId}>[{citation.sourceId}] {citation.filename}{citation.pageNumber !== null ? ` · page ${citation.pageNumber}` : ''}</span>)}
+                    </div>}
                   </div>
                 </article>
               ))}
@@ -452,10 +482,10 @@ function App() {
               <button
                 className="send-button"
                 type="submit"
-                disabled={!input.trim()}
+                disabled={!input.trim() || answering}
                 aria-label="Send message"
               >
-                <span>Send</span>
+                <span>{answering ? 'Thinking…' : 'Send'}</span>
                 <span>↑</span>
               </button>
             </div>

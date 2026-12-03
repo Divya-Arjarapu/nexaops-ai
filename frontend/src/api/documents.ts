@@ -1,4 +1,5 @@
 import { resolveApiBaseUrl } from './aiHealth.ts'
+import { getApiAccessToken } from '../auth/apiToken.ts'
 
 export type DocumentProcessingStatus = 'UPLOADED' | 'PROCESSING' | 'READY' | 'FAILED'
 
@@ -45,9 +46,10 @@ export class DocumentUploadCoordinator {
 }
 
 export async function uploadDocument(file: File, fetcher: typeof fetch = fetch, token?: string): Promise<DocumentUploadResult> {
+  const accessToken = token ?? await getApiAccessToken()
   const form = new FormData()
   form.append('file', file)
-  const headers = token ? { Authorization: `Bearer ${token}` } : undefined
+  const headers = accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined
   const response = await fetcher(`${resolveApiBaseUrl()}/documents`, { method: 'POST', body: form, headers })
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok) {

@@ -28,13 +28,13 @@ public class DocumentPersistenceService {
     }
 
     @Transactional
-    public UUID createUploadedDocument(ValidatedDocument document) {
+    public UUID createUploadedDocument(ValidatedDocument document, UUID uploadedByUserId) {
         try {
             UUID documentId = jdbcTemplate.queryForObject("""
                             INSERT INTO nexaops.documents (
                                 title, original_filename, media_type, source_uri,
-                                content_sha256, file_size_bytes, status, status_message
-                            ) VALUES (?, ?, ?, NULL, ?, ?, 'UPLOADED', 'Document accepted for processing.')
+                                content_sha256, file_size_bytes, status, status_message, uploaded_by_user_id
+                            ) VALUES (?, ?, ?, NULL, ?, ?, 'UPLOADED', 'Document accepted for processing.', ?)
                             RETURNING id
                             """,
                     UUID.class,
@@ -42,7 +42,8 @@ public class DocumentPersistenceService {
                     document.filename(),
                     document.mediaType(),
                     document.sha256(),
-                    (long) document.content().length
+                    (long) document.content().length,
+                    uploadedByUserId
             );
             if (documentId == null) throw new IllegalStateException("PostgreSQL returned no document identifier.");
             return documentId;
