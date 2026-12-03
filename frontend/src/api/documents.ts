@@ -1,9 +1,11 @@
 import { resolveApiBaseUrl } from './aiHealth.ts'
 
+export type DocumentProcessingStatus = 'UPLOADED' | 'PROCESSING' | 'READY' | 'FAILED'
+
 export type DocumentUploadResult = {
   documentId: string
   filename: string
-  status: string
+  status: DocumentProcessingStatus
   characterCount: number
   pageCount: number | null
   chunkCount: number
@@ -30,7 +32,7 @@ export class DocumentUploadCoordinator {
       return
     }
     this.inFlight = true
-    onState({ status: 'loading', message: 'Uploading document…' })
+    onState({ status: 'loading', message: 'Uploading and processing document…' })
     try {
       const result = await this.uploader(file)
       onState({ status: 'success', message: 'Document uploaded and text extracted.', result })
@@ -55,14 +57,19 @@ export async function uploadDocument(file: File, fetcher: typeof fetch = fetch, 
     throw new Error(message)
   }
   if (!isDocumentUploadResult(body)) throw new Error('The backend returned an unexpected upload response.')
+  if (body.status !== 'READY' || body.embeddingCount !== body.chunkCount) {
+    throw new Error(body.message || 'The document is not ready for search yet.')
+  }
   return body
 }
 
 function isDocumentUploadResult(value: unknown): value is DocumentUploadResult {
   if (typeof value !== 'object' || value === null) return false
   const result = value as Record<string, unknown>
+  const validStatuses: DocumentProcessingStatus[] = ['UPLOADED', 'PROCESSING', 'READY', 'FAILED']
   return typeof result.documentId === 'string' && typeof result.filename === 'string' &&
-    typeof result.status === 'string' && typeof result.characterCount === 'number' &&
+    typeof result.status === 'string' && validStatuses.includes(result.status as DocumentProcessingStatus) &&
+    typeof result.characterCount === 'number' &&
     (typeof result.pageCount === 'number' || result.pageCount === null) &&
     typeof result.chunkCount === 'number' && typeof result.embeddingCount === 'number' &&
     typeof result.message === 'string'

@@ -17,7 +17,7 @@ test('sends multipart file and accepts structured success response', async () =>
     const body = init?.body
     assert.ok(body instanceof FormData)
     assert.equal(body.get('file'), file)
-    return Response.json({ documentId: 'id-1', filename: 'notes.txt', status: 'ready', characterCount: 5, pageCount: null, chunkCount: 1, embeddingCount: 0, message: 'ok' }, { status: 201 })
+    return Response.json({ documentId: 'id-1', filename: 'notes.txt', status: 'READY', characterCount: 5, pageCount: null, chunkCount: 1, embeddingCount: 1, message: 'Document is ready.' }, { status: 201 })
   }
   assert.equal((await uploadDocument(file, fetcher)).documentId, 'id-1')
 })
@@ -30,10 +30,20 @@ test('surfaces safe server errors and rejects malformed success payloads', async
   await assert.rejects(uploadDocument(file, invalid), /unexpected upload response/)
 })
 
+test('does not report an upload as successful until every chunk is embedded', async () => {
+  const file = new File(['hello'], 'notes.txt')
+  const pending: typeof fetch = async () => Response.json({
+    documentId: 'id-pending', filename: 'notes.txt', status: 'PROCESSING',
+    characterCount: 5, pageCount: null, chunkCount: 2, embeddingCount: 1,
+    message: 'One chunk is still pending.',
+  }, { status: 201 })
+  await assert.rejects(uploadDocument(file, pending), /One chunk is still pending/)
+})
+
 test('reports loading and success while refusing duplicate submissions', async () => {
   let release!: (result: DocumentUploadResult) => void
   let calls = 0
-  const result: DocumentUploadResult = { documentId: 'id-2', filename: 'notes.txt', status: 'ready', characterCount: 5, pageCount: null, chunkCount: 1, embeddingCount: 0, message: 'ok' }
+  const result: DocumentUploadResult = { documentId: 'id-2', filename: 'notes.txt', status: 'READY', characterCount: 5, pageCount: null, chunkCount: 1, embeddingCount: 1, message: 'ready' }
   const coordinator = new DocumentUploadCoordinator(async () => {
     calls += 1
     return new Promise((resolve) => { release = resolve })
@@ -57,5 +67,5 @@ test('reports validation and server failures as upload states', async () => {
   const failedStates: string[] = []
   await new DocumentUploadCoordinator(async () => { throw new Error('Python service unavailable.') })
     .submit(new File(['hello'], 'notes.txt'), (state) => failedStates.push(`${state.status}:${state.message}`))
-  assert.deepEqual(failedStates, ['loading:Uploading document…', 'error:Python service unavailable.'])
+  assert.deepEqual(failedStates, ['loading:Uploading and processing document…', 'error:Python service unavailable.'])
 })

@@ -14,42 +14,71 @@ public class DocumentUploadService {
     private final DocumentExtractionClient extractionClient;
     private final DocumentChunker chunker;
     private final DocumentPersistenceService persistenceService;
+    private final DocumentEmbeddingService embeddingService;
 
     public DocumentUploadService(
             DocumentUploadValidator validator,
             DocumentExtractionClient extractionClient,
             DocumentChunker chunker,
-            DocumentPersistenceService persistenceService
+            DocumentPersistenceService persistenceService,
+            DocumentEmbeddingService embeddingService
     ) {
         this.validator = validator;
         this.extractionClient = extractionClient;
         this.chunker = chunker;
         this.persistenceService = persistenceService;
+        this.embeddingService = embeddingService;
     }
 
     public DocumentUploadResponse upload(MultipartFile file) {
         ValidatedDocument document = validator.validate(file);
-        DocumentExtractionResponse extraction = extractionClient.extract(document);
-        List<DocumentChunk> chunks = chunker.chunk(extraction.pages());
-        if (chunks.isEmpty()) {
-            throw new DocumentUploadException(HttpStatus.UNPROCESSABLE_ENTITY, "The document contains no extractable text.");
-        }
+        UUID documentId = persistenceService.createUploadedDocument(document);
+        try {
+            persistenceService.updateStatus(
+                    documentId, DocumentProcessingStatus.PROCESSING, "Extracting and embedding document text."
+            );
+            DocumentExtractionResponse extraction = extractionClient.extract(document);
+            List<DocumentChunk> chunks = chunker.chunk(extraction.pages());
+            if (chunks.isEmpty()) {
+                throw new DocumentUploadException(
+                        HttpStatus.UNPROCESSABLE_ENTITY, "The document contains no extractable text."
+                );
+            }
 
-        UUID documentId = persistenceService.store(document, chunks);
-        int characterCount = extraction.pages().stream()
-                .map(ExtractedPage::text)
-                .filter(text -> text != null)
-                .mapToInt(String::length)
-                .sum();
-        return new DocumentUploadResponse(
-                documentId,
-                document.filename(),
-                "ready",
-                characterCount,
-                extraction.pageCount(),
-                chunks.size(),
-                0,
-                "Text extracted and stored; embeddings are pending."
-        );
+            persistenceService.storeChunks(documentId, chunks);
+            DocumentEmbeddingResponse embedded = embeddingService.generate(documentId);
+            if (!DocumentProcessingStatus.READY.name().equals(embedded.status())
+                    || embedded.totalChunkCount() != chunks.size()
+                    || embedded.newlyEmbeddedChunkCount() + embedded.alreadyEmbeddedChunkCount() != chunks.size()) {
+                throw new DocumentUploadException(
+                        HttpStatus.BAD_GATEWAY, "The embedding service did not complete every document chunk."
+                );
+            }
+
+            int characterCount = extraction.pages().stream()
+                    .map(ExtractedPage::text)
+                    .filter(text -> text != null)
+                    .mapToInt(String::length)
+                    .sum();
+            return new DocumentUploadResponse(
+                    documentId,
+                    document.filename(),
+                    DocumentProcessingStatus.READY.name(),
+                    characterCount,
+                    extraction.pageCount(),
+                    chunks.size(),
+                    embedded.newlyEmbeddedChunkCount() + embedded.alreadyEmbeddedChunkCount(),
+                    "Document extracted, chunked, and embedded successfully."
+            );
+        } catch (RuntimeException exception) {
+            try {
+                persistenceService.updateStatus(
+                        documentId, DocumentProcessingStatus.FAILED, "Document processing failed; retry processing."
+                );
+            } catch (RuntimeException statusFailure) {
+                exception.addSuppressed(statusFailure);
+            }
+            throw exception;
+        }
     }
 }

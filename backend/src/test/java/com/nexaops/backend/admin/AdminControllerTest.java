@@ -70,7 +70,7 @@ class AdminControllerTest {
         String token = authService.login("workspace-admin", "local-test-secret").token();
         UUID id = UUID.randomUUID();
         when(documentService.list()).thenReturn(List.of(new ManagedDocument(
-                id, "policy.txt", OffsetDateTime.parse("2026-10-24T12:30:00Z"), "ready", 3, 2)));
+                id, "policy.txt", OffsetDateTime.parse("2026-10-24T12:30:00Z"), "READY", 3, 2)));
 
         mockMvc.perform(get("/api/admin/documents").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())

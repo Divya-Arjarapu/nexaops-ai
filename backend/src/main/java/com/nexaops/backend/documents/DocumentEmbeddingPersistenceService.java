@@ -60,6 +60,35 @@ public class DocumentEmbeddingPersistenceService {
         );
     }
 
+    public void markReadyIfFullyEmbedded(UUID documentId, int expectedChunkCount) {
+        try {
+            int updated = jdbcTemplate.update("""
+                    UPDATE nexaops.documents AS d
+                    SET status = 'READY',
+                        status_message = 'All document chunks have persisted embeddings.',
+                        updated_at = now()
+                    WHERE d.id = ?
+                      AND ? > 0
+                      AND (SELECT count(*) FROM nexaops.document_chunks c
+                           WHERE c.document_id = d.id) = ?
+                      AND (SELECT count(*) FROM nexaops.document_chunks c
+                           WHERE c.document_id = d.id AND c.embedding IS NOT NULL) = ?
+                    """, documentId, expectedChunkCount, expectedChunkCount, expectedChunkCount);
+            if (updated != 1) {
+                throw new DocumentUploadException(
+                        HttpStatus.CONFLICT,
+                        "The document cannot be marked ready until every chunk has a persisted embedding."
+                );
+            }
+        } catch (DataAccessException exception) {
+            throw new DocumentUploadException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "The document completion status could not be verified.",
+                    exception
+            );
+        }
+    }
+
     @Transactional
     public int storeEmbeddings(
             UUID documentId,

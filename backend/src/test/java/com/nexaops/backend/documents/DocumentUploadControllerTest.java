@@ -39,8 +39,8 @@ class DocumentUploadControllerTest {
         UUID firstId = UUID.randomUUID();
         UUID secondId = UUID.randomUUID();
         when(uploadService.upload(any())).thenReturn(
-                new DocumentUploadResponse(firstId, "same.txt", "ready", 7, null, 1, 0, "stored"),
-                new DocumentUploadResponse(secondId, "same.txt", "ready", 7, null, 1, 0, "stored"));
+                new DocumentUploadResponse(firstId, "same.txt", "READY", 7, null, 1, 1, "stored"),
+                new DocumentUploadResponse(secondId, "same.txt", "READY", 7, null, 1, 1, "stored"));
 
         mockMvc.perform(multipart("/api/documents").file(file)).andExpect(status().isUnauthorized());
         String token = authService.login("test-admin", "test-secret").token();

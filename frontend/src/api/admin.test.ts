@@ -36,7 +36,7 @@ test('authenticated list and delete calls carry the bearer token and metadata on
     if (init?.method === 'DELETE') return new Response(null, { status: 204 })
     return Response.json([{
       documentId: 'doc-1', filename: 'policy.txt', uploadedAt: '2026-10-24T12:30:00Z',
-      status: 'ready', chunkCount: 4, embeddedChunkCount: 3,
+      status: 'READY', chunkCount: 4, embeddedChunkCount: 3,
     }])
   }
   const rows = await listAdminDocuments('opaque-token', fetcher)
@@ -52,8 +52,8 @@ test('repeated uploads remain separate single-file requests and send authorizati
     assert.equal(input, '/api/documents')
     assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer opaque-token')
     assert.ok(init?.body instanceof FormData)
-    return Response.json({ documentId: `doc-${calls}`, filename: 'same.txt', status: 'ready',
-      characterCount: 5, pageCount: null, chunkCount: 1, embeddingCount: 0, message: 'ok' }, { status: 201 })
+    return Response.json({ documentId: `doc-${calls}`, filename: 'same.txt', status: 'READY',
+      characterCount: 5, pageCount: null, chunkCount: 1, embeddingCount: 1, message: 'ok' }, { status: 201 })
   }
   const file = new File(['hello'], 'same.txt', { type: 'text/plain' })
   assert.equal((await uploadAdminDocument(file, 'opaque-token', fetcher)).documentId, 'doc-1')

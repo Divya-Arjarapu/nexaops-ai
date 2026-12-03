@@ -28,17 +28,13 @@ public class DocumentPersistenceService {
     }
 
     @Transactional
-    public UUID store(ValidatedDocument document, List<DocumentChunk> chunks) {
-        if (chunks == null || chunks.isEmpty()) {
-            throw new DocumentUploadException(HttpStatus.UNPROCESSABLE_ENTITY, "The document contains no extractable text.");
-        }
-
+    public UUID createUploadedDocument(ValidatedDocument document) {
         try {
             UUID documentId = jdbcTemplate.queryForObject("""
                             INSERT INTO nexaops.documents (
                                 title, original_filename, media_type, source_uri,
                                 content_sha256, file_size_bytes, status, status_message
-                            ) VALUES (?, ?, ?, NULL, ?, ?, 'ready', 'Text extracted; embeddings are pending.')
+                            ) VALUES (?, ?, ?, NULL, ?, ?, 'UPLOADED', 'Document accepted for processing.')
                             RETURNING id
                             """,
                     UUID.class,
@@ -48,14 +44,48 @@ public class DocumentPersistenceService {
                     document.sha256(),
                     (long) document.content().length
             );
-
             if (documentId == null) throw new IllegalStateException("PostgreSQL returned no document identifier.");
-            jdbcTemplate.batchUpdate(INSERT_CHUNK, chunks, 100, bindChunk(documentId));
             return documentId;
         } catch (DataAccessException exception) {
             throw new DocumentUploadException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "The document could not be registered for processing.",
+                    exception
+            );
+        }
+    }
+
+    @Transactional
+    public void storeChunks(UUID documentId, List<DocumentChunk> chunks) {
+        if (chunks == null || chunks.isEmpty()) {
+            throw new DocumentUploadException(HttpStatus.UNPROCESSABLE_ENTITY, "The document contains no extractable text.");
+        }
+        try {
+            jdbcTemplate.batchUpdate(INSERT_CHUNK, chunks, 100, bindChunk(documentId));
+        } catch (DataAccessException exception) {
+            throw new DocumentUploadException(
                     HttpStatus.INTERNAL_SERVER_ERROR,
-                    "The document could not be saved. No partial document record was retained.",
+                    "The extracted document chunks could not be saved.",
+                    exception
+            );
+        }
+    }
+
+    @Transactional
+    public void updateStatus(UUID documentId, DocumentProcessingStatus status, String message) {
+        try {
+            int updated = jdbcTemplate.update("""
+                    UPDATE nexaops.documents
+                    SET status = ?, status_message = ?, updated_at = now()
+                    WHERE id = ?
+                    """, status.name(), message, documentId);
+            if (updated != 1) {
+                throw new DocumentUploadException(HttpStatus.NOT_FOUND, "The requested document does not exist.");
+            }
+        } catch (DataAccessException exception) {
+            throw new DocumentUploadException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "The document processing status could not be saved.",
                     exception
             );
         }

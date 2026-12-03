@@ -24,8 +24,11 @@ class DocumentEmbeddingServiceTest {
 
     private static final String MODEL = "nomic-embed-text";
     private final DocumentEmbeddingPersistenceService persistence = mock(DocumentEmbeddingPersistenceService.class);
+    private final DocumentPersistenceService documentPersistence = mock(DocumentPersistenceService.class);
     private final DocumentEmbeddingClient client = mock(DocumentEmbeddingClient.class);
-    private final DocumentEmbeddingService service = new DocumentEmbeddingService(persistence, client, MODEL, 1);
+    private final DocumentEmbeddingService service = new DocumentEmbeddingService(
+            persistence, documentPersistence, client, MODEL, 1
+    );
 
     @Test
     void embedsOnlyPendingChunksInOrderAndPersistsAfterAllBatchesValidate() {
@@ -46,12 +49,13 @@ class DocumentEmbeddingServiceTest {
         assertEquals(2, result.newlyEmbeddedChunkCount());
         assertEquals(1, result.alreadyEmbeddedChunkCount());
         assertEquals(0, result.failedChunkCount());
-        assertEquals("complete", result.status());
+        assertEquals("READY", result.status());
         ArgumentCaptor<List<List<Double>>> vectors = ArgumentCaptor.forClass(List.class);
         InOrder order = inOrder(client, persistence);
         order.verify(client).generate(MODEL, List.of("first"));
         order.verify(client).generate(MODEL, List.of("second"));
         order.verify(persistence).storeEmbeddings(eq(documentId), eq(MODEL), eq(chunks), vectors.capture());
+        order.verify(persistence).markReadyIfFullyEmbedded(documentId, 3);
         assertEquals(1.0, vectors.getValue().get(0).get(0));
         assertEquals(2.0, vectors.getValue().get(1).get(0));
     }
@@ -65,8 +69,10 @@ class DocumentEmbeddingServiceTest {
 
         assertEquals(0, result.newlyEmbeddedChunkCount());
         assertEquals(4, result.alreadyEmbeddedChunkCount());
+        assertEquals("READY", result.status());
         verify(client, never()).generate(any(), anyList());
         verify(persistence, never()).storeEmbeddings(any(), any(), anyList(), anyList());
+        verify(persistence).markReadyIfFullyEmbedded(documentId, 4);
     }
 
     @Test
@@ -85,6 +91,9 @@ class DocumentEmbeddingServiceTest {
         assertEquals(HttpStatus.BAD_GATEWAY, assertThrows(DocumentUploadException.class,
                 () -> service.generate(badId)).status());
         verify(persistence, never()).storeEmbeddings(eq(badId), any(), anyList(), anyList());
+        verify(documentPersistence).updateStatus(
+                badId, DocumentProcessingStatus.FAILED, "Document processing failed; retry processing."
+        );
     }
 
     @Test
@@ -103,6 +112,33 @@ class DocumentEmbeddingServiceTest {
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, assertThrows(DocumentUploadException.class,
                 () -> service.generate(documentId)).status());
         verify(persistence, never()).storeEmbeddings(any(), any(), anyList(), anyList());
+        verify(documentPersistence).updateStatus(
+                documentId, DocumentProcessingStatus.FAILED, "Document processing failed; retry processing."
+        );
+    }
+
+    @Test
+    void processingTheSameDocumentAgainDoesNotGenerateDuplicateEmbeddings() {
+        UUID documentId = UUID.randomUUID();
+        List<PendingDocumentChunk> chunks = List.of(new PendingDocumentChunk(1, 0, "only chunk"));
+        when(persistence.loadWork(documentId)).thenReturn(
+                new DocumentEmbeddingWork(true, 1, 0, chunks),
+                new DocumentEmbeddingWork(true, 1, 1, List.of())
+        );
+        when(client.generate(MODEL, List.of("only chunk"))).thenReturn(response(vector(0.5)));
+        when(persistence.storeEmbeddings(eq(documentId), eq(MODEL), eq(chunks), anyList())).thenReturn(1);
+
+        DocumentEmbeddingResponse first = service.generate(documentId);
+        DocumentEmbeddingResponse retry = service.generate(documentId);
+
+        assertEquals("READY", first.status());
+        assertEquals(1, first.newlyEmbeddedChunkCount());
+        assertEquals("READY", retry.status());
+        assertEquals(0, retry.newlyEmbeddedChunkCount());
+        assertEquals(1, retry.alreadyEmbeddedChunkCount());
+        verify(client, org.mockito.Mockito.times(1)).generate(MODEL, List.of("only chunk"));
+        verify(persistence, org.mockito.Mockito.times(1))
+                .storeEmbeddings(eq(documentId), eq(MODEL), eq(chunks), anyList());
     }
 
     private static EmbeddingGenerationResponse response(List<Double> vector) {

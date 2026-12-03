@@ -45,11 +45,11 @@ class AdminDocumentServiceTest {
         when(row.getObject("id", UUID.class)).thenReturn(id);
         when(row.getString("original_filename")).thenReturn("policy.txt");
         when(row.getObject("created_at", OffsetDateTime.class)).thenReturn(uploadedAt);
-        when(row.getString("status")).thenReturn("ready");
+        when(row.getString("status")).thenReturn("READY");
         when(row.getInt("chunk_count")).thenReturn(4);
         when(row.getInt("embedded_chunk_count")).thenReturn(3);
         ManagedDocument mapped = mapper.getValue().mapRow(row, 0);
-        assertEquals(new ManagedDocument(id, "policy.txt", uploadedAt, "ready", 4, 3), mapped);
+        assertEquals(new ManagedDocument(id, "policy.txt", uploadedAt, "READY", 4, 3), mapped);
     }
 
     @Test
