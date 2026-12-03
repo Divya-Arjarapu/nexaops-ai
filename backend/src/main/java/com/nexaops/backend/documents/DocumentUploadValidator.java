@@ -37,22 +37,26 @@ public class DocumentUploadValidator {
             throw new DocumentUploadException(HttpStatus.PAYLOAD_TOO_LARGE, "The document exceeds the upload size limit.");
         }
 
-        String filename = safeFilename(file.getOriginalFilename());
-        String extension = extensionOf(filename);
-        String contentType = baseContentType(file.getContentType());
         byte[] content;
         try {
             content = file.getBytes();
         } catch (IOException exception) {
             throw new DocumentUploadException(HttpStatus.BAD_REQUEST, "The uploaded document could not be read.", exception);
         }
-        if (content.length == 0) {
+        return validateStored(file.getOriginalFilename(), file.getContentType(), content);
+    }
+
+    public ValidatedDocument validateStored(String originalFilename, String originalContentType, byte[] content) {
+        if (content == null || content.length == 0) {
             throw new DocumentUploadException(HttpStatus.BAD_REQUEST, "The uploaded document is empty.");
         }
         if (content.length > maxUploadBytes) {
             throw new DocumentUploadException(HttpStatus.PAYLOAD_TOO_LARGE, "The document exceeds the upload size limit.");
         }
 
+        String filename = safeFilename(originalFilename);
+        String extension = extensionOf(filename);
+        String contentType = baseContentType(originalContentType);
         String mediaType = switch (extension) {
             case "pdf" -> validatePdf(content, contentType);
             case "txt", "text" -> validateText(content, contentType);

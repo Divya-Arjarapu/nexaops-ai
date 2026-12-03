@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { DocumentUploadCoordinator, uploadDocument, validateDocumentFile, type DocumentUploadResult } from './documents.ts'
+import { DocumentUploadCoordinator, uploadDocument, validateDocumentFile, waitForDocumentReady, type DocumentUploadResult } from './documents.ts'
 
 test('validates supported document types and local upload limit', () => {
   assert.match(validateDocumentFile(new File(['x'], 'notes.docx')) ?? '', /PDF or plain-text/)
@@ -30,14 +30,26 @@ test('surfaces safe server errors and rejects malformed success payloads', async
   await assert.rejects(uploadDocument(file, invalid), /unexpected upload response/)
 })
 
-test('does not report an upload as successful until every chunk is embedded', async () => {
-  const file = new File(['hello'], 'notes.txt')
-  const pending: typeof fetch = async () => Response.json({
-    documentId: 'id-pending', filename: 'notes.txt', status: 'PROCESSING',
-    characterCount: 5, pageCount: null, chunkCount: 2, embeddingCount: 1,
-    message: 'One chunk is still pending.',
-  }, { status: 201 })
-  await assert.rejects(uploadDocument(file, pending), /One chunk is still pending/)
+test('waits for every chunk embedding before reporting READY', async () => {
+  const accepted: DocumentUploadResult = {
+    documentId: 'id-pending', filename: 'notes.txt', status: 'UPLOADED',
+    characterCount: 0, pageCount: null, chunkCount: 0, embeddingCount: 0, message: 'queued',
+  }
+  const incomplete: typeof fetch = async (input) => {
+    assert.equal(input, '/api/documents/id-pending')
+    return Response.json({ documentId: 'id-pending', filename: 'notes.txt', status: 'READY',
+      message: 'One chunk is still pending.', chunkCount: 2, embeddedChunkCount: 1,
+      attemptCount: 1, lastError: null })
+  }
+  await assert.rejects(waitForDocumentReady(accepted, incomplete, undefined, undefined, 0, 1), /before every chunk was embedded/)
+})
+
+test('polls upload status until durable processing reaches READY', async () => {
+  const accepted: DocumentUploadResult = { documentId: 'id-3', filename: 'report.txt', status: 'UPLOADED', characterCount: 0, pageCount: null, chunkCount: 0, embeddingCount: 0, message: 'queued' }
+  const fetcher: typeof fetch = async () => Response.json({ documentId: 'id-3', filename: 'report.txt', status: 'READY', message: 'Indexed.', chunkCount: 2, embeddedChunkCount: 2, attemptCount: 1, lastError: null })
+  const ready = await waitForDocumentReady(accepted, fetcher, undefined, undefined, 0, 1)
+  assert.equal(ready.status, 'READY')
+  assert.equal(ready.embeddingCount, 2)
 })
 
 test('reports loading and success while refusing duplicate submissions', async () => {

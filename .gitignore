@@ -28,3 +28,6 @@ target/
 
 # Logs
 *.log
+
+# Local originals and processing artifacts
+/data/

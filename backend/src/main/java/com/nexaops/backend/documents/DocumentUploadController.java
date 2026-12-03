@@ -23,6 +23,21 @@ public class DocumentUploadController {
     public ResponseEntity<DocumentUploadResponse> upload(
             @RequestPart("file") MultipartFile file
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(documentUploadService.upload(file));
+        DocumentUploadResponse response = documentUploadService.enqueue(file);
+        return ResponseEntity.status("READY".equals(response.status()) ? HttpStatus.OK : HttpStatus.ACCEPTED)
+                .body(response);
+    }
+
+    @org.springframework.web.bind.annotation.GetMapping("/{documentId}")
+    public DocumentProcessingStatusResponse status(@org.springframework.web.bind.annotation.PathVariable String documentId) {
+        return documentUploadService.processingStatus(parseId(documentId));
+    }
+
+    private static java.util.UUID parseId(String value) {
+        try {
+            return java.util.UUID.fromString(value);
+        } catch (IllegalArgumentException exception) {
+            throw new DocumentUploadException(HttpStatus.BAD_REQUEST, "A valid document ID is required.");
+        }
     }
 }

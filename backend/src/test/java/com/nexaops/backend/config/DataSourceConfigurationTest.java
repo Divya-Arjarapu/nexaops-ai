@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
                 "POSTGRES_DB=nexaops_test",
                 "POSTGRES_USER=test-user",
                 "POSTGRES_PASSWORD=test-password",
+                "nexaops.documents.workers.enabled=false",
                 "spring.flyway.enabled=false",
                 "spring.datasource.hikari.initialization-fail-timeout=-1",
                 "spring.datasource.hikari.minimum-idle=0"

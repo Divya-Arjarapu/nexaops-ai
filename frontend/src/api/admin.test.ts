@@ -36,7 +36,7 @@ test('authenticated list and delete calls carry the bearer token and metadata on
     if (init?.method === 'DELETE') return new Response(null, { status: 204 })
     return Response.json([{
       documentId: 'doc-1', filename: 'policy.txt', uploadedAt: '2026-10-24T12:30:00Z',
-      status: 'READY', chunkCount: 4, embeddedChunkCount: 3,
+      status: 'READY', chunkCount: 4, embeddedChunkCount: 3, statusMessage: 'Indexed.', processingAttempts: 1,
     }])
   }
   const rows = await listAdminDocuments('opaque-token', fetcher)

@@ -14,11 +14,82 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class DocumentUploadServiceTest {
+
+    @Test
+    void asynchronousUploadPersistsOriginalAndQueuesExactlyOnce() {
+        DocumentExtractionClient extractor = mock(DocumentExtractionClient.class);
+        DocumentPersistenceService persistence = mock(DocumentPersistenceService.class);
+        DocumentEmbeddingService embedding = mock(DocumentEmbeddingService.class);
+        AuthenticatedUserRegistry users = mock(AuthenticatedUserRegistry.class);
+        DocumentOriginalStore originals = mock(DocumentOriginalStore.class);
+        DocumentProcessingJobService jobs = mock(DocumentProcessingJobService.class);
+        UUID id = UUID.randomUUID();
+        when(persistence.registerUploadedDocument(any(), eq(null)))
+                .thenReturn(new DocumentRegistration(id, "UPLOADED", null, 0, 0, false));
+        when(persistence.hasActiveJob(id)).thenReturn(false);
+        DocumentUploadService service = new DocumentUploadService(new DocumentUploadValidator(1024), extractor,
+                new DocumentChunker(100, 3), persistence, embedding, users, originals, jobs);
+
+        DocumentUploadResponse response = service.enqueue(
+                new MockMultipartFile("file", "queued.txt", "text/plain", "queue this".getBytes()));
+
+        assertEquals("UPLOADED", response.status());
+        org.mockito.ArgumentCaptor<String> key = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(originals).put(key.capture(), eq("text/plain"), any());
+        org.junit.jupiter.api.Assertions.assertTrue(key.getValue().startsWith(id + "/"));
+        org.junit.jupiter.api.Assertions.assertTrue(key.getValue().matches(".*[0-9a-f]{64}$"));
+        verify(jobs).enqueue(id);
+    }
+
+    @Test
+    void duplicateReadyDocumentDoesNotWriteAnotherOriginalOrQueueAnotherJob() {
+        DocumentPersistenceService persistence = mock(DocumentPersistenceService.class);
+        DocumentOriginalStore originals = mock(DocumentOriginalStore.class);
+        DocumentProcessingJobService jobs = mock(DocumentProcessingJobService.class);
+        UUID id = UUID.randomUUID();
+        when(persistence.registerUploadedDocument(any(), eq(null)))
+                .thenReturn(new DocumentRegistration(id, "READY", "existing", 2, 2, true));
+        DocumentUploadService service = new DocumentUploadService(new DocumentUploadValidator(1024),
+                mock(DocumentExtractionClient.class), new DocumentChunker(100, 3), persistence,
+                mock(DocumentEmbeddingService.class), mock(AuthenticatedUserRegistry.class), originals, jobs);
+
+        DocumentUploadResponse response = service.enqueue(
+                new MockMultipartFile("file", "duplicate.txt", "text/plain", "same bytes".getBytes()));
+
+        assertEquals("READY", response.status());
+        assertEquals(2, response.embeddingCount());
+        verify(originals, never()).put(any(), any(), any());
+        verify(jobs, never()).enqueue(any());
+    }
+
+    @Test
+    void storageFailureProducesFailedStatusAndNoProcessingJob() {
+        DocumentPersistenceService persistence = mock(DocumentPersistenceService.class);
+        DocumentOriginalStore originals = mock(DocumentOriginalStore.class);
+        DocumentProcessingJobService jobs = mock(DocumentProcessingJobService.class);
+        UUID id = UUID.randomUUID();
+        when(persistence.registerUploadedDocument(any(), eq(null)))
+                .thenReturn(new DocumentRegistration(id, "UPLOADED", null, 0, 0, false));
+        when(persistence.hasActiveJob(id)).thenReturn(false);
+        doThrow(new DocumentStorageException("storage unavailable")).when(originals).put(any(), any(), any());
+        DocumentUploadService service = new DocumentUploadService(new DocumentUploadValidator(1024),
+                mock(DocumentExtractionClient.class), new DocumentChunker(100, 3), persistence,
+                mock(DocumentEmbeddingService.class), mock(AuthenticatedUserRegistry.class), originals, jobs);
+
+        DocumentUploadResponse response = service.enqueue(
+                new MockMultipartFile("file", "failed.txt", "text/plain", "storage error".getBytes()));
+
+        assertEquals("FAILED", response.status());
+        verify(persistence).updateStatus(id, DocumentProcessingStatus.FAILED,
+                "The original file could not be stored; upload it again after storage is available.");
+        verify(jobs, never()).enqueue(any());
+    }
 
     @Test
     void successfulUploadExtractsPersistsEmbedsAndReturnsAccurateReadyStatus() {

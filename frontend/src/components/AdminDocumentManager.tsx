@@ -3,9 +3,11 @@ import {
   AdminApiError,
   confirmDocumentRemoval,
   deleteAdminDocument,
+  getDocumentProcessingHistory,
   listAdminDocuments,
   loginAdmin,
   logoutAdmin,
+  retryAdminDocument,
   type ManagedDocument,
 } from '../api/admin.ts'
 import { DocumentUpload } from './DocumentUpload.tsx'
@@ -25,6 +27,7 @@ export function AdminDocumentManager({ token, onTokenChange, entraAdmin = false 
   const [listBusy, setListBusy] = useState(false)
   const [listError, setListError] = useState('')
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [historyByDocument, setHistoryByDocument] = useState<Record<string, Awaited<ReturnType<typeof getDocumentProcessingHistory>>>>({})
 
   const refreshDocuments = useCallback(async (activeToken: string | null) => {
     setListBusy(true)
@@ -97,6 +100,26 @@ export function AdminDocumentManager({ token, onTokenChange, entraAdmin = false 
     }
   }
 
+  async function retryDocument(document: ManagedDocument) {
+    if ((!token && !entraAdmin) || document.status !== 'FAILED') return
+    setListError('')
+    try {
+      await retryAdminDocument(token, document.documentId)
+      await refreshDocuments(token)
+    } catch (error) {
+      setListError(error instanceof Error ? error.message : 'The document could not be retried.')
+    }
+  }
+
+  async function loadHistory(document: ManagedDocument) {
+    try {
+      const history = await getDocumentProcessingHistory(token, document.documentId)
+      setHistoryByDocument((current) => ({ ...current, [document.documentId]: history }))
+    } catch (error) {
+      setListError(error instanceof Error ? error.message : 'Processing history could not be loaded.')
+    }
+  }
+
   return <section className="admin-document-manager" aria-labelledby="admin-documents-title">
     <div className="admin-manager-heading">
       <div>
@@ -114,7 +137,7 @@ export function AdminDocumentManager({ token, onTokenChange, entraAdmin = false 
       {loginError && <p className="admin-manager-error" role="alert">{loginError}</p>}
     </form> : <>
       <section className="knowledge-upload" aria-labelledby="knowledge-upload-title">
-        <div><h3 id="knowledge-upload-title">Add a document</h3><p>Upload one PDF or plain-text file at a time. You can repeat this for additional documents.</p></div>
+        <div><h3 id="knowledge-upload-title">Add documents</h3><p>Upload up to five PDF or plain-text files at once. Each file is processed separately and can be retried if it fails.</p></div>
         <DocumentUpload token={token} onUploaded={() => void refreshDocuments(token)} onSessionExpired={() => {
           setDocuments([])
           setLoginError('Your admin session expired. Sign in again to manage documents.')
@@ -135,9 +158,18 @@ export function AdminDocumentManager({ token, onTokenChange, entraAdmin = false 
                 <strong>{document.filename}</strong><span>{new Date(document.uploadedAt).toLocaleString()} · {document.status}</span>
               </div></div>
               <div className="admin-document-counts"><span>{document.chunkCount} chunks</span><span>{document.embeddedChunkCount} embedded</span></div>
+              <div className="admin-document-processing"><span>{document.processingAttempts} attempts</span>{document.statusMessage && <p>{document.statusMessage}</p>}</div>
+              <button type="button" onClick={() => void loadHistory(document)}>History</button>
+              {document.status === 'FAILED' && <button type="button" onClick={() => void retryDocument(document)}>Retry</button>}
               <button type="button" className="admin-remove-button" onClick={() => void removeDocument(document)} disabled={deletingId !== null}>
                 {deletingId === document.documentId ? 'Removing…' : 'Remove'}
               </button>
+              {historyByDocument[document.documentId] && <ol className="admin-processing-history">
+                {historyByDocument[document.documentId].map((attempt) => <li key={attempt.attemptNumber}>
+                  Attempt {attempt.attemptNumber}: {attempt.state} · {new Date(attempt.startedAt).toLocaleString()}
+                  {attempt.errorMessage && <span>{attempt.errorMessage}</span>}
+                </li>)}
+              </ol>}
             </article>)}
           </div>}
     </>}

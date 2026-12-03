@@ -55,11 +55,14 @@ class AdminDocumentServiceTest {
     @Test
     void deletesOnlyRequestedDocumentAndReportsUnknownId() {
         UUID id = UUID.randomUUID();
+        when(jdbcTemplate.query(anyString(), org.mockito.ArgumentMatchers.<RowMapper<String>>any(), eq(id)))
+                .thenReturn(java.util.Collections.singletonList(null));
         when(jdbcTemplate.update(anyString(), eq(id))).thenReturn(1);
         service.delete(id);
         verify(jdbcTemplate).update("DELETE FROM nexaops.documents WHERE id = ?", id);
 
-        when(jdbcTemplate.update(anyString(), eq(id))).thenReturn(0);
+        when(jdbcTemplate.query(anyString(), org.mockito.ArgumentMatchers.<RowMapper<String>>any(), eq(id)))
+                .thenReturn(List.of());
         AdminDocumentException exception = assertThrows(AdminDocumentException.class, () -> service.delete(id));
         assertEquals(HttpStatus.NOT_FOUND, exception.status());
     }
@@ -67,7 +70,8 @@ class AdminDocumentServiceTest {
     @Test
     void databaseFailuresReturnSafeServiceError() {
         UUID id = UUID.randomUUID();
-        when(jdbcTemplate.update(anyString(), eq(id))).thenThrow(new DataAccessResourceFailureException("private db details"));
+        when(jdbcTemplate.query(anyString(), org.mockito.ArgumentMatchers.<RowMapper<String>>any(), eq(id)))
+                .thenThrow(new DataAccessResourceFailureException("private db details"));
         AdminDocumentException exception = assertThrows(AdminDocumentException.class, () -> service.delete(id));
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, exception.status());
         assertFalse(exception.getMessage().contains("private db details"));

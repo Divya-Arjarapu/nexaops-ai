@@ -1532,3 +1532,14 @@ textarea:focus-visible {
 .entra-signin button { margin-top: 14px; padding: 12px 18px; border: 0; border-radius: 9px; background: #2356ce; color: white; font-weight: 600; cursor: pointer; }
 .message-citations { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .message-citations span { padding: 4px 8px; border: 1px solid #dce3ef; border-radius: 999px; color: #46546a; font-size: 11px; }
+.document-upload-queue { list-style: none; display: grid; gap: 8px; padding: 0; margin: 12px 0 0; }
+.document-upload-queue li { padding: 10px 12px; border: 1px solid #e1e6ee; border-radius: 10px; }
+.document-upload-queue li > strong { margin-right: 8px; }
+.document-upload-queue li > span { font-size: 11px; color: #6d7788; }
+.document-upload-queue li p { margin: 5px 0 0; font-size: 12px; color: #667085; }
+.upload-state-ready { border-color: #b8e0c5 !important; }
+.upload-state-failed { border-color: #edc2c2 !important; }
+.admin-document-processing p { margin: 4px 0; max-width: 260px; color: #6d7788; font-size: 12px; }
+.admin-processing-history { width: 100%; margin: 8px 0; font-size: 12px; color: #5b6574; }
+.admin-processing-history li { margin: 4px 0; }
+.admin-processing-history span { display: block; color: #a23d3d; }

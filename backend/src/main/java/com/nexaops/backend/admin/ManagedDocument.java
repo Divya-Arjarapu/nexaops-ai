@@ -9,5 +9,12 @@ public record ManagedDocument(
         OffsetDateTime uploadedAt,
         String status,
         int chunkCount,
-        int embeddedChunkCount
-) { }
+        int embeddedChunkCount,
+        String statusMessage,
+        int processingAttempts
+) {
+    public ManagedDocument(UUID documentId, String filename, OffsetDateTime uploadedAt,
+                          String status, int chunkCount, int embeddedChunkCount) {
+        this(documentId, filename, uploadedAt, status, chunkCount, embeddedChunkCount, null, 0);
+    }
+}

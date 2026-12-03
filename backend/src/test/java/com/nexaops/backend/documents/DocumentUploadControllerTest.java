@@ -38,15 +38,16 @@ class DocumentUploadControllerTest {
         MockMultipartFile file = new MockMultipartFile("file", "same.txt", "text/plain", "content".getBytes());
         UUID firstId = UUID.randomUUID();
         UUID secondId = UUID.randomUUID();
-        when(uploadService.upload(any())).thenReturn(
-                new DocumentUploadResponse(firstId, "same.txt", "READY", 7, null, 1, 1, "stored"),
-                new DocumentUploadResponse(secondId, "same.txt", "READY", 7, null, 1, 1, "stored"));
+        when(uploadService.enqueue(any())).thenReturn(
+                new DocumentUploadResponse(firstId, "same.txt", "UPLOADED", 0, null, 0, 0, "queued"),
+                new DocumentUploadResponse(secondId, "same.txt", "UPLOADED", 0, null, 0, 0, "queued"));
 
         mockMvc.perform(multipart("/api/documents").file(file)).andExpect(status().isUnauthorized());
         String token = authService.login("test-admin", "test-secret").token();
         mockMvc.perform(multipart("/api/documents").file(file).header("Authorization", "Bearer " + token))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.documentId").value(firstId.toString()));
+                .andExpect(status().isAccepted()).andExpect(jsonPath("$.status").value("UPLOADED"))
+                .andExpect(jsonPath("$.documentId").value(firstId.toString()));
         mockMvc.perform(multipart("/api/documents").file(file).header("Authorization", "Bearer " + token))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.documentId").value(secondId.toString()));
+                .andExpect(status().isAccepted()).andExpect(jsonPath("$.documentId").value(secondId.toString()));
     }
 }
