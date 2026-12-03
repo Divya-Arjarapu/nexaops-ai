@@ -21,6 +21,7 @@ def get_vector_store(settings: Settings = Depends(get_settings)) -> PostgresVect
         password=settings.postgres_password,
         connect_timeout_seconds=settings.retrieval_db_connect_timeout_seconds,
         query_timeout_seconds=settings.retrieval_db_query_timeout_seconds,
+        sslmode=settings.postgres_sslmode,
     )
 
 

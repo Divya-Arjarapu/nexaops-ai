@@ -41,6 +41,7 @@ class PostgresVectorStore:
         password: str,
         connect_timeout_seconds: float = 3.0,
         query_timeout_seconds: float = 10.0,
+        sslmode: str = "prefer",
     ) -> None:
         self._host = host
         self._port = port
@@ -49,6 +50,7 @@ class PostgresVectorStore:
         self._password = password
         self._connect_timeout_seconds = connect_timeout_seconds
         self._query_timeout_seconds = query_timeout_seconds
+        self._sslmode = sslmode
 
     async def search(
         self, query_embedding: list[float], embedding_model: str, top_k: int
@@ -68,6 +70,7 @@ class PostgresVectorStore:
                     user=self._user,
                     password=self._password,
                     connect_timeout=max(1, math.ceil(timeout)),
+                    sslmode=self._sslmode,
                 ) as connection:
                     async with connection.cursor(row_factory=dict_row) as cursor:
                         await cursor.execute(

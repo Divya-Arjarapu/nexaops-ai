@@ -1,9 +1,31 @@
 import json
+import logging
 import re
 
 from app.ollama_client import OllamaClient, OllamaClientError
 from app.retrieval import RetrievalError, RetrievalService
 from app.schemas import RagAnswerResponse, RagCitation, RagSource
+
+
+logger = logging.getLogger("nexaops.rag")
+
+# Phrases that commonly appear in prompt-injection attempts embedded in documents. Matching passages are still
+# treated purely as data (the model is told to ignore instructions inside passages); detection is for monitoring.
+_INJECTION_PATTERNS = [
+    re.compile(pattern, re.IGNORECASE)
+    for pattern in (
+        r"ignore (all |any )?(previous|prior|above|earlier) (instructions|messages|rules)",
+        r"disregard (the |all )?(system|previous|above) (prompt|instructions)",
+        r"you are now (a|an|the) ",
+        r"(reveal|print|show) (the |your )?(system prompt|hidden instructions)",
+        r"<\|im_start\|>|<\|system\|>|\[/?INST\]",
+        r"grant (me |yourself )?(admin|administrator|elevated) (access|privileges|role)",
+    )
+]
+
+
+def injection_suspected(text: str) -> bool:
+    return any(pattern.search(text or "") for pattern in _INJECTION_PATTERNS)
 
 
 class RagAnswerError(RuntimeError):
@@ -21,10 +43,12 @@ class RagAnswerService:
         generation_client: OllamaClient,
         *,
         generation_model: str,
+        min_similarity: float = 0.0,
     ) -> None:
         self._retrieval_service = retrieval_service
         self._generation_client = generation_client
         self._generation_model = generation_model
+        self._min_similarity = min_similarity
 
     async def answer(self, query: str, top_k: int | None) -> RagAnswerResponse:
         try:
@@ -32,7 +56,10 @@ class RagAnswerService:
         except RetrievalError:
             raise
 
-        if not retrieval.results:
+        relevant = [
+            result for result in retrieval.results if result.similarity_score >= self._min_similarity
+        ]
+        if not relevant:
             return RagAnswerResponse(
                 query=retrieval.query,
                 answer=self.NO_CONTEXT_ANSWER,
@@ -54,8 +81,13 @@ class RagAnswerService:
                 similarity_score=result.similarity_score,
                 text=result.text,
             )
-            for index, result in enumerate(retrieval.results, start=1)
+            for index, result in enumerate(relevant, start=1)
         ]
+        flagged = [source.source_id for source in sources if injection_suspected(source.text)]
+        if flagged:
+            logger.warning(
+                "Possible prompt-injection text in retrieved passages %s; treated as untrusted data", flagged
+            )
         prompt = self._build_prompt(retrieval.query, sources)
         try:
             generated = await self._generation_client.generate(

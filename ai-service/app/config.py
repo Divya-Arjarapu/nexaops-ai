@@ -16,6 +16,7 @@ class Settings:
     postgres_database: str = "nexaops"
     postgres_user: str = "nexaops"
     postgres_password: str = ""
+    postgres_sslmode: str = "prefer"
     internal_token_issuer: str = "nexaops-backend"
     internal_token_audience: str = "nexaops-ai-service"
     internal_token_key_id: str = "local-key"
@@ -25,6 +26,7 @@ class Settings:
     retrieval_query_max_chars: int = 2000
     retrieval_default_top_k: int = 5
     retrieval_max_top_k: int = 10
+    rag_min_similarity: float = 0.0
 
     @classmethod
     def from_environment(cls) -> "Settings":
@@ -49,6 +51,7 @@ class Settings:
             postgres_database=os.getenv("POSTGRES_DB", cls.postgres_database),
             postgres_user=os.getenv("POSTGRES_USER", cls.postgres_user),
             postgres_password=os.getenv("POSTGRES_PASSWORD", ""),
+            postgres_sslmode=_sslmode(os.getenv("POSTGRES_SSLMODE", "prefer")),
             internal_token_issuer=os.getenv("AI_INTERNAL_JWT_ISSUER", cls.internal_token_issuer),
             internal_token_audience=os.getenv("AI_INTERNAL_JWT_AUDIENCE", cls.internal_token_audience),
             internal_token_key_id=os.getenv("AI_INTERNAL_JWT_KEY_ID", cls.internal_token_key_id),
@@ -64,4 +67,14 @@ class Settings:
             ),
             retrieval_default_top_k=int(os.getenv("RETRIEVAL_DEFAULT_TOP_K", "5")),
             retrieval_max_top_k=min(int(os.getenv("RETRIEVAL_MAX_TOP_K", "10")), 10),
+            rag_min_similarity=min(max(float(os.getenv("RAG_MIN_SIMILARITY", "0")), 0.0), 1.0),
         )
+
+
+_SSL_MODES = {"disable", "allow", "prefer", "require", "verify-ca", "verify-full"}
+
+
+def _sslmode(value: str) -> str:
+    """Only accept libpq's documented SSL modes; anything else falls back to the safe 'require'."""
+    candidate = (value or "").strip().lower()
+    return candidate if candidate in _SSL_MODES else "require"

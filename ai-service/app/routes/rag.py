@@ -28,6 +28,7 @@ def get_rag_answer_service(
         retrieval_service,
         generation_client,
         generation_model=settings.generation_model,
+        min_similarity=settings.rag_min_similarity,
     )
 
 
