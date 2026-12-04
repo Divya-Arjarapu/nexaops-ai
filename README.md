@@ -25,9 +25,14 @@ confidential documents to be pasted into public chatbots, or audit what an AI sa
 
 ## Demo
 
-- **Live demo:** link added after deployment verification (free tier: first load can take about a minute).
+- **Live demo:** https://nexaops-divya-web.onrender.com (free tier: the first load after a quiet spell can take
+  about a minute while the API wakes up). AI features answer while the presenter's machine is online; sign-in,
+  roles and the audit log work at any time.
 - **Video walkthrough:** link added after recording.
-- The demo offers clearly labelled demo accounts for reviewers outside the company tenant.
+- The live demo uses clearly labelled demo accounts (Member and Admin). Microsoft Entra sign-in is implemented but
+  not enabled there, because it needs an Entra tenant.
+- **Sample documents and demo questions:** [samples/](samples/README.md), about a fictional company, with the
+  expected answer for each question.
 
 ## Architecture
 

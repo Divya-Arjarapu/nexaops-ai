@@ -85,7 +85,7 @@ export function DocumentUpload({ token, onUploaded, onSessionExpired }: {
     {result && <dl className="document-upload-result">
       <div><dt>Document ID</dt><dd>{result.documentId}</dd></div>
       <div><dt>Status</dt><dd>{result.status}</dd></div>
-      <div><dt>Indexed</dt><dd>{result.embeddingCount}/{result.chunkCount} chunks embedded · {result.characterCount.toLocaleString()} characters{result.pageCount === null ? '' : ` · ${result.pageCount} pages`}</dd></div>
+      <div><dt>Indexed</dt><dd>{result.embeddingCount}/{result.chunkCount} chunks embedded{result.characterCount > 0 ? ` · ${result.characterCount.toLocaleString()} characters` : ''}{result.pageCount === null ? '' : ` · ${result.pageCount} pages`}</dd></div>
     </dl>}
   </section>
 }

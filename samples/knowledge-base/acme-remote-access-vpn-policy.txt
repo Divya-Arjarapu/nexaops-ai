@@ -1,0 +1,34 @@
+ACME DIGITAL BANK - REMOTE ACCESS AND VPN POLICY
+Sample document for the NexaOps AI demo. Acme Digital Bank is a fictional company; all names, numbers and contacts are invented.
+Document owner: Information Security. Policy number: IS-07. Effective from 1 April 2026.
+
+1. WHO THIS POLICY APPLIES TO
+This policy applies to all employees, contractors and vendors who connect to Acme Digital Bank systems from outside an Acme office.
+
+2. VPN REQUIREMENT
+All internal systems, including the employee portal, Jira, Confluence, the code repositories and every production console, may only be reached from outside the office through the Acme corporate VPN (GlobalConnect client). Public Wi-Fi may be used only while the VPN is connected.
+VPN sessions disconnect after 30 minutes without activity and after a maximum of 12 hours in total. Users must reconnect and sign in again after either limit.
+
+3. MULTI-FACTOR AUTHENTICATION (MFA)
+MFA is mandatory for every VPN login. Approved MFA methods are the Microsoft Authenticator app and a FIDO2 hardware security key. SMS codes and email codes are not accepted for VPN access.
+A lost or replaced phone must be reported to the IT Service Desk so the old authenticator registration can be removed before a new one is enrolled.
+
+4. DEVICES
+Only Acme-managed laptops may connect to the VPN. Managed laptops must have full-disk encryption, the endpoint protection agent and automatic updates enabled.
+Personal devices (BYOD) may access only email, calendar and Microsoft Teams through the managed mobile app. Personal devices may never be used for production access or to download customer data.
+
+5. PRODUCTION ACCESS
+Production access is granted only through the privileged access gateway, requires a linked change or incident ticket, and is recorded for audit. Production access sessions expire after 4 hours.
+
+6. REQUESTING ACCESS
+Submit access requests through the ServiceDesk portal under "Access Request". The requester's line manager must approve, and the system owner approves access to restricted systems. Standard requests are fulfilled within 2 business days.
+Managers review their team members' access every quarter and remove access that is no longer needed.
+
+7. CONTRACTORS AND VENDORS
+Contractor and vendor accounts expire automatically after 90 days unless the sponsoring Acme manager renews them. Vendors may only connect during the time window agreed in their contract.
+
+8. LOST OR STOLEN DEVICES
+Report a lost or stolen laptop or phone to the IT Service Desk within 1 hour of noticing, by calling extension 4357 or +91 40 5555 0199 outside office hours. The Service Desk will disable VPN access and trigger a remote wipe.
+
+9. VIOLATIONS
+Bypassing the VPN, sharing accounts, or disabling MFA is a policy violation. Violations are reported to Information Security and may lead to access removal and disciplinary action.

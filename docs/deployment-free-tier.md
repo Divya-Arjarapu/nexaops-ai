@@ -86,12 +86,30 @@ See `docs/entra-authentication.md` for the full registration.
 
 ### 5. AI service on the Mac (each demo session)
 
+Once: copy `ai-service/cloud.env.example` to `ai-service/.env.cloud` and fill in the Neon host, the Neon password and
+the public key path. Then check that this Mac can reach Neon with those settings (it prints the outcome, never the
+password):
+
 ```bash
-cp ai-service/cloud.env.example ai-service/.env.cloud   # once; fill in Neon values and the public key path
-ollama serve                                             # or open the Ollama app
-scripts/start-ai-service.sh                              # FastAPI on 127.0.0.1:8001
-ngrok http 8001                                          # free plan uses your static dev domain automatically
+bash scripts/check-ai-db.sh
 ```
+
+Every demo session, open the Ollama app, then use two Terminal windows and leave both running.
+
+Window 1, the AI service (FastAPI on 127.0.0.1:8001):
+
+```bash
+cd ~/Documents/nexaops-ai && scripts/start-ai-service.sh
+```
+
+Window 2, the tunnel (the free plan uses your fixed dev domain automatically):
+
+```bash
+ngrok http 8001
+```
+
+The commands above contain no `#` comments on purpose: zsh on macOS treats `#` as text by default, so a pasted
+comment breaks the command.
 
 FastAPI listens on localhost only. The tunnel is the single public entry point, and every business endpoint
 rejects requests without a valid, unexpired RS256 token signed by the backend for that exact operation.
@@ -115,3 +133,20 @@ rejects requests without a valid, unexpired RS256 token signed by the backend fo
   Use public or invented documents only.
 - **Rollback:** Render keeps previous deploys; use *Rollback* on the service. Database rollback uses a Neon
   branch or restore point (see `docs/backup-and-recovery.md`).
+- **What a push redeploys:** each service has a root directory and a build filter, so a push redeploys the API
+  only when `backend/` changes and the website only when `frontend/` changes. Docs, samples and scripts never
+  trigger a deploy. An API redeploy restarts the server, which ends demo sessions (sign in again).
+- **What stays online:** the website never sleeps; the API sleeps after 15 idle minutes; Neon pauses after 5 idle
+  minutes and wakes on the next query. AI features (upload processing, search, answers) work only while the Mac is
+  awake with Ollama, the AI service and ngrok running.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| `address already in use` on port 8001 when starting the AI service | An older copy of the AI service is still running, possibly with other settings | `pkill -f "uvicorn app.main:app"`, then start it again |
+| Browser shows `ERR_NGROK_3200 ... is offline` | ngrok is not running | Start `ngrok http 8001` in its own window |
+| Browser shows an ngrok "You are about to visit" page (`ERR_NGROK_6024`) | Free-plan warning page, shown to browsers only | Expected. The backend's API calls are not affected |
+| System health shows the AI service or Ollama as unavailable | The Mac is asleep, or Ollama, the AI service or ngrok is not running | Start all three, then click Refresh in System health |
+| Uploads work, but questions return "Answer generation is unavailable" and passage search returns "Semantic retrieval is unavailable" | The AI service on the Mac cannot connect to Neon itself (search runs there) | Run `bash scripts/check-ai-db.sh`; fix `ai-service/.env.cloud`; restart window 1 |
+| "Your demo session ended" | The API slept or was redeployed; demo sessions live in its memory | Sign in again |
