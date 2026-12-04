@@ -26,6 +26,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
@@ -61,8 +62,10 @@ public class EntraSecurityConfiguration implements WebMvcConfigurer {
             @Value("${nexaops.security.audience:}") String audience
     ) {
         if (issuer.isBlank() || audience.isBlank()) {
+            // No Entra configuration means no bearer JWT can be valid here. BadJwtException maps to a 401
+            // (invalid token); a plain JwtException would surface as a 500 authentication-service error.
             return token -> {
-                throw new JwtException("Microsoft Entra token validation is not configured.");
+                throw new BadJwtException("Microsoft Entra token validation is not configured.");
             };
         }
 
