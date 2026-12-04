@@ -1,4 +1,4 @@
-import { getApiAccessToken } from '../auth/apiToken.ts'
+import { getApiAccessToken, reportApiUnauthorized } from '../auth/apiToken.ts'
 
 export type HealthStatus = 'UP' | 'DOWN' | 'UNKNOWN'
 
@@ -67,6 +67,7 @@ export async function fetchAiIntegrationHealth(
     cache: 'no-store',
     signal,
   })
+  reportApiUnauthorized(response.status)
 
   if (!response.ok) {
     throw new Error(`Health check failed with HTTP ${response.status}.`)

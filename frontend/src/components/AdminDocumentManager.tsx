@@ -125,7 +125,9 @@ export function AdminDocumentManager({ token, onTokenChange, entraAdmin = false 
       <div>
         <p className="section-label">ADMIN WORKSPACE</p>
         <h2 id="admin-documents-title">Document management</h2>
-        <p>Sign in to add and manage knowledge documents. Search and answers remain available.</p>
+        <p>{token || entraAdmin
+          ? 'Add, track and remove the documents that answers are based on.'
+          : 'Sign in to add and manage knowledge documents. Search and answers remain available.'}</p>
       </div>
       {token && !entraAdmin && <button className="admin-logout-button" type="button" onClick={() => void signOut()}>Sign out</button>}
     </div>
@@ -146,7 +148,7 @@ export function AdminDocumentManager({ token, onTokenChange, entraAdmin = false 
       </section>
 
       <div className="admin-document-list-heading">
-        <div><h3>Uploaded documents</h3><p>Files and indexed passages stored in your local knowledge base.</p></div>
+        <div><h3>Uploaded documents</h3><p>Files and indexed passages in the knowledge base.</p></div>
         <button type="button" onClick={() => void refreshDocuments(token)} disabled={listBusy}>{listBusy ? 'Refreshing…' : 'Refresh list'}</button>
       </div>
       {listError && <p className="admin-manager-error" role="alert">{listError}</p>}

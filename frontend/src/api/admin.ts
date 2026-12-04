@@ -1,6 +1,6 @@
 import { resolveApiBaseUrl } from './aiHealth.ts'
 import { uploadDocument, type DocumentUploadResult } from './documents.ts'
-import { getApiAccessToken } from '../auth/apiToken.ts'
+import { getApiAccessToken, reportApiUnauthorized } from '../auth/apiToken.ts'
 
 export type AdminLoginResult = { token: string; expiresAt: string }
 export type ManagedDocument = {
@@ -53,6 +53,7 @@ export async function listAdminDocuments(token: string | null, fetcher: typeof f
   const response = await fetcher(`${resolveApiBaseUrl()}/admin/documents`, {
     headers: authHeaders(accessToken), cache: 'no-store',
   })
+  reportApiUnauthorized(response.status)
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok) throw responseError(response.status, body, 'The document list could not be loaded.')
   if (!Array.isArray(body) || body.some((item) => !isManagedDocument(item))) {
@@ -74,6 +75,7 @@ export async function deleteAdminDocument(token: string | null, documentId: stri
   const response = await fetcher(`${resolveApiBaseUrl()}/admin/documents/${encodeURIComponent(documentId)}`, {
     method: 'DELETE', headers: authHeaders(accessToken),
   })
+  reportApiUnauthorized(response.status)
   if (!response.ok) {
     const body: unknown = await response.json().catch(() => null)
     throw responseError(response.status, body, 'The document could not be removed.')
@@ -85,6 +87,7 @@ export async function retryAdminDocument(token: string | null, documentId: strin
   const response = await fetcher(`${resolveApiBaseUrl()}/admin/documents/${encodeURIComponent(documentId)}/retry`, {
     method: 'POST', headers: authHeaders(accessToken),
   })
+  reportApiUnauthorized(response.status)
   if (!response.ok) {
     const body: unknown = await response.json().catch(() => null)
     throw responseError(response.status, body, 'The document could not be queued for retry.')
@@ -96,6 +99,7 @@ export async function getDocumentProcessingHistory(token: string | null, documen
   const response = await fetcher(`${resolveApiBaseUrl()}/admin/documents/${encodeURIComponent(documentId)}/history`, {
     headers: authHeaders(accessToken), cache: 'no-store',
   })
+  reportApiUnauthorized(response.status)
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok) throw responseError(response.status, body, 'Processing history could not be loaded.')
   if (!Array.isArray(body) || body.some((item) => !isProcessingAttempt(item))) {

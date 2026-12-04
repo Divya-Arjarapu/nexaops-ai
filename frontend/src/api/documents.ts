@@ -1,5 +1,5 @@
 import { resolveApiBaseUrl } from './aiHealth.ts'
-import { getApiAccessToken } from '../auth/apiToken.ts'
+import { getApiAccessToken, reportApiUnauthorized } from '../auth/apiToken.ts'
 
 export type DocumentProcessingStatus = 'UPLOADED' | 'PROCESSING' | 'READY' | 'FAILED'
 
@@ -64,6 +64,7 @@ export async function uploadDocument(file: File, fetcher: typeof fetch = fetch, 
   form.append('file', file)
   const headers = accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined
   const response = await fetcher(`${resolveApiBaseUrl()}/documents`, { method: 'POST', body: form, headers })
+  reportApiUnauthorized(response.status)
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok) {
     const message = typeof body === 'object' && body !== null && 'message' in body && typeof body.message === 'string'
@@ -88,6 +89,7 @@ export async function getDocumentProcessingStatus(
     headers: accessToken ? { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' } : { Accept: 'application/json' },
     cache: 'no-store',
   })
+  reportApiUnauthorized(response.status)
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok) {
     const message = typeof body === 'object' && body !== null && 'message' in body && typeof body.message === 'string'

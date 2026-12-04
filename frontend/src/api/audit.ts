@@ -1,5 +1,5 @@
 import { resolveApiBaseUrl } from './aiHealth.ts'
-import { getApiAccessToken } from '../auth/apiToken.ts'
+import { getApiAccessToken, reportApiUnauthorized } from '../auth/apiToken.ts'
 
 export type AuditEvent = {
   id: string
@@ -32,6 +32,7 @@ export async function fetchAuditEvents(filters: AuditFilters, fetcher: typeof fe
     headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), Accept: 'application/json' },
     cache: 'no-store',
   })
+  reportApiUnauthorized(response.status)
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok) {
     const message = typeof body === 'object' && body !== null && 'message' in body && typeof body.message === 'string'
@@ -48,6 +49,7 @@ export async function fetchAdminMetrics(fetcher: typeof fetch = fetch): Promise<
     headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), Accept: 'application/json' },
     cache: 'no-store',
   })
+  reportApiUnauthorized(response.status)
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok || typeof body !== 'object' || body === null) {
     throw new Error(`Operational metrics could not be loaded (HTTP ${response.status}).`)

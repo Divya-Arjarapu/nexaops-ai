@@ -1,5 +1,5 @@
 import { resolveApiBaseUrl } from './aiHealth.ts'
-import { getApiAccessToken } from '../auth/apiToken.ts'
+import { getApiAccessToken, reportApiUnauthorized } from '../auth/apiToken.ts'
 
 export type RetrievalResult = {
   documentId: string
@@ -37,6 +37,7 @@ export async function searchKnowledge(
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify({ query: input.query.trim(), top_k: input.topK }),
   })
+  reportApiUnauthorized(response.status)
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok) {
     const message = typeof body === 'object' && body !== null && 'message' in body && typeof body.message === 'string'

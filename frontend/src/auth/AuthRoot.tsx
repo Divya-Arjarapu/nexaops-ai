@@ -3,7 +3,7 @@ import { InteractionStatus } from '@azure/msal-browser'
 import { MsalProvider, useMsal } from '@azure/msal-react'
 import App from '../App.tsx'
 import { demoLogout, fetchCurrentUser, type CurrentUser, type DemoSession } from '../api/auth.ts'
-import { configureApiTokenProvider } from './apiToken.ts'
+import { configureApiTokenProvider, setApiUnauthorizedListener } from './apiToken.ts'
 import { AuthenticatedWorkspace } from './AuthenticatedWorkspace.tsx'
 import { clearDemoSession, loadDemoSession, saveDemoSession } from './demoSession.ts'
 import { apiTokenRequest, entraConfigured, msalInstance } from './entra.ts'
@@ -44,13 +44,17 @@ function DemoWorkspace({ session, onEnded }: { session: DemoSession; onEnded: (m
   const [user, setUser] = useState<CurrentUser | null>(null)
 
   useEffect(() => {
+    const sessionEnded = 'Your demo session ended (the free server may have restarted). Please sign in again.'
     configureApiTokenProvider(async () => session.token)
+    // Any 401 from the API means this session is gone (for example after the free server slept and restarted).
+    setApiUnauthorizedListener(() => onEnded(sessionEnded))
     let cancelled = false
     void fetchCurrentUser(session.token)
       .then((profile) => { if (!cancelled) setUser(profile) })
-      .catch(() => { if (!cancelled) onEnded('Your demo session ended (the free server may have restarted). Please sign in again.') })
+      .catch(() => { if (!cancelled) onEnded(sessionEnded) })
     return () => {
       cancelled = true
+      setApiUnauthorizedListener(null)
       configureApiTokenProvider(null)
     }
   }, [session, onEnded])
