@@ -2,7 +2,7 @@
 # dashboard and nothing sensitive is stored in this repository. Free web services sleep after 15 minutes idle.
 services:
   - type: web
-    name: nexaops-backend
+    name: nexaops-divya-api
     runtime: docker
     plan: free
     region: singapore
@@ -19,10 +19,10 @@ services:
         sync: false
       - key: POSTGRES_PORT
         value: "5432"
-      - key: POSTGRES_DB
-        sync: false
-      - key: POSTGRES_USER
-        sync: false
+      - key: POSTGRES_DB               # Neon default database name
+        value: neondb
+      - key: POSTGRES_USER             # Neon default owner role
+        value: neondb_owner
       - key: POSTGRES_PASSWORD
         sync: false
       - key: POSTGRES_JDBC_PARAMS
@@ -33,12 +33,10 @@ services:
         value: nexaops-cloud-1
       - key: AI_INTERNAL_JWT_PRIVATE_KEY_PATH   # add a Secret File named internal-jwt-private.pem
         value: /etc/secrets/internal-jwt-private.pem
-      - key: ENTRA_ISSUER_URI          # https://login.microsoftonline.com/<tenant-id>/v2.0
-        sync: false
-      - key: ENTRA_API_AUDIENCE        # <api-client-id>,api://<api-client-id>
-        sync: false
-      - key: NEXAOPS_CORS_ALLOWED_ORIGINS   # https://<your-static-site>.onrender.com
-        sync: false
+      # Microsoft Entra is optional. To enable it later add ENTRA_ISSUER_URI and ENTRA_API_AUDIENCE here and the
+      # VITE_ENTRA_* values on the web service (see docs/entra-authentication.md).
+      - key: NEXAOPS_CORS_ALLOWED_ORIGINS   # the static site below; change if Render adds a suffix to its URL
+        value: https://nexaops-divya-web.onrender.com
       - key: NEXAOPS_LEGACY_ADMIN_ENABLED
         value: "false"
       - key: NEXAOPS_DEMO_ENABLED
@@ -51,7 +49,7 @@ services:
         value: "5242880"
 
   - type: web
-    name: nexaops-web
+    name: nexaops-divya-web
     runtime: static
     rootDir: frontend
     buildCommand: npm ci && npm run build
@@ -75,13 +73,7 @@ services:
         name: Permissions-Policy
         value: camera=(), microphone=(), geolocation=()
     envVars:
-      - key: VITE_API_BASE_URL         # https://<your-backend>.onrender.com/api
-        sync: false
-      - key: VITE_ENTRA_TENANT_ID
-        sync: false
-      - key: VITE_ENTRA_CLIENT_ID      # SPA (web) registration client ID - public, not a secret
-        sync: false
-      - key: VITE_ENTRA_API_SCOPE      # api://<api-client-id>/access_as_user
-        sync: false
-      - key: VITE_ENTRA_REDIRECT_URI   # https://<your-static-site>.onrender.com
-        sync: false
+      - key: VITE_API_BASE_URL         # the API above; change if Render adds a suffix to its URL
+        value: https://nexaops-divya-api.onrender.com/api
+      - key: NODE_VERSION
+        value: "22"

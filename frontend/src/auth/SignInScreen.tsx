@@ -58,10 +58,12 @@ export function SignInScreen({ entraAvailable, onEntraSignIn, onDemoSignedIn, no
       {optionsError && <p role="alert" className="signin-error">{optionsError}</p>}
       {options?.demoEnabled && <form className="demo-signin" onSubmit={(event) => void submitDemo(event)}>
         <div className="demo-signin-heading">
-          <strong>Demo access</strong>
+          <strong>{entraAvailable ? 'Demo access' : 'Sign in'}</strong>
           <span className="demo-badge">DEMO ACCOUNTS</span>
         </div>
-        <p className="signin-hint">For portfolio reviewers outside the company tenant. Demo credentials are listed in the project README.</p>
+        <p className="signin-hint">{entraAvailable
+          ? 'For portfolio reviewers outside the company tenant. Demo credentials are listed in the project README.'
+          : 'Use the Member or Admin account provided for this demo.'}</p>
         <label>Username<input autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} required maxLength={128} /></label>
         <label>Password<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required maxLength={256} /></label>
         <button type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in with demo account'}</button>

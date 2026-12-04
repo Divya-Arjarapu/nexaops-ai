@@ -58,30 +58,30 @@ The private key goes only to Render (as a Secret File). The public key stays on 
 ### 3. Render (Blueprint)
 
 1. Push the branch to GitHub, then in Render choose **New → Blueprint**, select the repository and the branch.
-2. Render reads `render.yaml` and creates `nexaops-backend` (Docker, free) and `nexaops-web` (static).
+2. Render reads `render.yaml` and creates `nexaops-divya-api` (Docker, free) and `nexaops-divya-web` (static).
 3. Fill every prompted value (`sync: false`). Leave URLs you do not know yet as a placeholder and update them
    after the first deploy:
 
 | Service | Variable | Value |
 | --- | --- | --- |
-| backend | `POSTGRES_HOST`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Neon direct connection |
-| backend | `AI_SERVICE_BASE_URL` | `https://<your-dev-domain>` (shown by ngrok, e.g. `*.ngrok-free.dev`) |
-| backend | `ENTRA_ISSUER_URI` | `https://login.microsoftonline.com/<tenant-id>/v2.0` |
-| backend | `ENTRA_API_AUDIENCE` | `<api-client-id>,api://<api-client-id>` |
-| backend | `NEXAOPS_CORS_ALLOWED_ORIGINS` | `https://<static-site>.onrender.com` |
-| backend | `NEXAOPS_DEMO_MEMBER_PASSWORD`, `NEXAOPS_DEMO_ADMIN_PASSWORD` | Two different passwords, 12+ characters |
-| web | `VITE_API_BASE_URL` | `https://<backend>.onrender.com/api` |
-| web | `VITE_ENTRA_TENANT_ID`, `VITE_ENTRA_CLIENT_ID`, `VITE_ENTRA_API_SCOPE`, `VITE_ENTRA_REDIRECT_URI` | Tenant ID, **web** client ID, `api://<api-client-id>/access_as_user`, the static site URL |
+| api | `POSTGRES_HOST`, `POSTGRES_PASSWORD` | Neon direct connection host (no `-pooler`) and password |
+| api | `AI_SERVICE_BASE_URL` | `https://<your-dev-domain>` (shown by ngrok, e.g. `*.ngrok-free.dev`) |
+| api | `NEXAOPS_DEMO_MEMBER_PASSWORD`, `NEXAOPS_DEMO_ADMIN_PASSWORD` | Two different passwords, 12+ characters |
+
+The service URLs (`https://nexaops-divya-api.onrender.com`, `https://nexaops-divya-web.onrender.com`) are set as fixed
+values; if Render appends a suffix because a name is taken, update `NEXAOPS_CORS_ALLOWED_ORIGINS` and
+`VITE_API_BASE_URL` to the real URLs. Microsoft Entra is optional and not configured in the demo deployment; add the
+`ENTRA_*` and `VITE_ENTRA_*` variables later to enable it.
 
 4. Backend → **Environment → Secret Files** → add `internal-jwt-private.pem` with the private key's content.
-5. After both services deploy, correct the URLs above, then redeploy the static site (Vite bakes `VITE_*` at build time).
+5. If a URL differs, correct it and redeploy the static site (Vite bakes `VITE_*` at build time).
 
 `FLYWAY_ENABLED=true` is set only for this fresh cloud database. It applies V1–V5 on first start.
 
-### 4. Microsoft Entra
+### 4. Microsoft Entra (optional, not used in the demo deployment)
 
-In the **web (SPA)** app registration → Authentication → Single-page application, add the static site URL
-(for example `https://nexaops-web.onrender.com`) as a redirect URI next to `http://localhost:5173`.
+Only when a tenant is available: in the **web (SPA)** app registration → Authentication → Single-page application, add the static site URL
+(for example `https://nexaops-divya-web.onrender.com`) as a redirect URI next to `http://localhost:5173`.
 See `docs/entra-authentication.md` for the full registration.
 
 ### 5. AI service on the Mac (each demo session)
@@ -100,8 +100,8 @@ rejects requests without a valid, unexpired RS256 token signed by the backend fo
 
 | Check | Command or action | Expected |
 | --- | --- | --- |
-| API health | `curl https://<backend>.onrender.com/api/health` | `{"status":"UP",...}` (first call may take ~1 min) |
-| Sign-in options | `curl https://<backend>.onrender.com/api/auth/options` | `demoEnabled` and `entraConfigured` true |
+| API health | `curl https://nexaops-divya-api.onrender.com/api/health` | `{"status":"UP",...}` (first call may take ~1 min) |
+| Sign-in options | `curl https://nexaops-divya-api.onrender.com/api/auth/options` | `demoEnabled: true` (`entraConfigured: false` without Entra) |
 | AI tunnel rejects anonymous calls | `curl -X POST https://<dev-domain>/rag/answer` | `401` |
 | Admin AI health | Sign in as Admin → System health | All rows UP while the Mac is running |
 | End to end | Upload a document, wait for Ready, ask a question | Answer with citations; events in Audit & activity |
