@@ -1,6 +1,8 @@
 import asyncio
+import logging
 
 import httpx
+import psycopg
 
 from app.config import Settings
 from app.main import app
@@ -226,12 +228,121 @@ def test_postgres_store_returns_empty_rows_and_handles_database_errors(monkeypat
     async def unavailable(**kwargs):
         raise OSError("synthetic connection error")
 
+    monkeypatch.setattr("app.retrieval_store._RETRY_DELAYS_SECONDS", (0.0, 0.0))
     monkeypatch.setattr("app.retrieval_store.psycopg.AsyncConnection.connect", unavailable)
     try:
         asyncio.run(store.search([0.0] * 768, "nomic-embed-text", 5))
         assert False, "expected safe database failure"
     except RetrievalStoreError as exc:
         assert str(exc) == "The PostgreSQL retrieval service is unavailable."
+
+
+class _EmptyCursor:
+    def __init__(self, error=None):
+        self._error = error
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return None
+
+    async def execute(self, query, params=()):
+        if self._error is not None and "set_config" not in query:
+            raise self._error
+
+    async def fetchall(self):
+        return []
+
+
+class _EmptyConnection:
+    def __init__(self, error=None):
+        self._error = error
+
+    def cursor(self, row_factory=None):
+        return _EmptyCursor(self._error)
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return None
+
+
+def _store():
+    return PostgresVectorStore(
+        host="ep-test.example.neon.tech", port=5432, database="neondb", user="owner", password="safe-test"
+    )
+
+
+def test_connection_failures_are_retried_and_logged_without_the_password(monkeypatch, caplog):
+    attempts = []
+
+    async def flaky(**kwargs):
+        attempts.append(kwargs["host"])
+        if len(attempts) < 3:
+            raise psycopg.OperationalError('connection to server failed: reset by peer (password "safe-test")')
+        return _EmptyConnection()
+
+    monkeypatch.setattr("app.retrieval_store._RETRY_DELAYS_SECONDS", (0.0, 0.0))
+    monkeypatch.setattr("app.retrieval_store.psycopg.AsyncConnection.connect", flaky)
+    with caplog.at_level(logging.WARNING, logger="nexaops.retrieval"):
+        assert asyncio.run(_store().search([0.0] * 768, "nomic-embed-text", 5)) == []
+
+    assert len(attempts) == 3
+    warnings = [r.getMessage() for r in caplog.records if r.name == "nexaops.retrieval"]
+    assert len(warnings) == 2
+    assert all("OperationalError: connection to server failed: reset by peer" in m for m in warnings)
+    assert all("ep-test.example.neon.tech" in m for m in warnings)
+    assert not any("safe-test" in m for m in warnings)
+
+
+def test_lasting_connection_failure_stops_after_three_tries_and_logs_the_reason(monkeypatch, caplog):
+    attempts = []
+
+    async def down(**kwargs):
+        attempts.append(1)
+        raise psycopg.OperationalError("failed to resolve host 'ep-test.example.neon.tech': [Errno 8] not known")
+
+    monkeypatch.setattr("app.retrieval_store._RETRY_DELAYS_SECONDS", (0.0, 0.0))
+    monkeypatch.setattr("app.retrieval_store.psycopg.AsyncConnection.connect", down)
+    with caplog.at_level(logging.WARNING, logger="nexaops.retrieval"):
+        try:
+            asyncio.run(_store().search([0.0] * 768, "nomic-embed-text", 5))
+            assert False, "expected a safe database failure"
+        except RetrievalStoreError as exc:
+            assert str(exc) == "The PostgreSQL retrieval service is unavailable."
+
+    assert len(attempts) == 3
+    errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+    assert errors == [
+        "PostgreSQL retrieval failed (host ep-test.example.neon.tech): OperationalError: "
+        "failed to resolve host 'ep-test.example.neon.tech': [Errno 8] not known"
+    ]
+
+
+def test_wrong_password_slow_queries_and_query_errors_are_not_retried(monkeypatch):
+    monkeypatch.setattr("app.retrieval_store._RETRY_DELAYS_SECONDS", (0.0, 0.0))
+    for failure in (
+        psycopg.OperationalError('password authentication failed for user "owner"'),
+        psycopg.errors.QueryCanceled("canceling statement due to statement timeout"),
+        psycopg.errors.UndefinedTable('relation "nexaops.document_chunks" does not exist'),
+    ):
+        attempts = []
+
+        async def connect(failure=failure, **kwargs):
+            attempts.append(1)
+            if isinstance(failure, psycopg.errors.UndefinedTable) or isinstance(failure, psycopg.errors.QueryCanceled):
+                return _EmptyConnection(failure)
+            raise failure
+
+        monkeypatch.setattr("app.retrieval_store.psycopg.AsyncConnection.connect", connect)
+        try:
+            asyncio.run(_store().search([0.0] * 768, "nomic-embed-text", 5))
+            assert False, "expected a safe database failure"
+        except RetrievalStoreError:
+            pass
+        assert len(attempts) == 1, type(failure).__name__
 
 
 def test_database_credentials_are_not_inferred_from_the_example_password():

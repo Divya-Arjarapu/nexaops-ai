@@ -1,9 +1,18 @@
 import asyncio
+import logging
 import math
 from typing import Any
 
 import psycopg
 from psycopg.rows import dict_row
+
+logger = logging.getLogger("nexaops.retrieval")
+
+# A connection that fails at once (a network blip, a database that is waking up) often works a moment
+# later, so connection failures get two more tries. Query errors are not retried: they would fail again.
+_CONNECT_ATTEMPTS = 3
+_RETRY_DELAYS_SECONDS = (0.5, 1.5)
+_MAX_LOGGED_ERROR_CHARS = 1200
 
 
 RETRIEVAL_SQL = """
@@ -60,31 +69,21 @@ class PostgresVectorStore:
                 "PostgreSQL credentials are not configured for semantic retrieval."
             )
         vector = "[" + ",".join(str(value) for value in query_embedding) + "]"
-        timeout = min(self._connect_timeout_seconds, 60.0)
         try:
             async with asyncio.timeout(self._query_timeout_seconds):
-                async with await psycopg.AsyncConnection.connect(
-                    host=self._host,
-                    port=self._port,
-                    dbname=self._database,
-                    user=self._user,
-                    password=self._password,
-                    connect_timeout=max(1, math.ceil(timeout)),
-                    sslmode=self._sslmode,
-                ) as connection:
-                    async with connection.cursor(row_factory=dict_row) as cursor:
-                        await cursor.execute(
-                            "SELECT set_config('statement_timeout', %s, true)",
-                            (f"{math.ceil(self._query_timeout_seconds * 1000)}ms",),
-                        )
-                        await cursor.execute(
-                            RETRIEVAL_SQL,
-                            (vector, embedding_model, vector, top_k),
-                        )
-                        rows = await cursor.fetchall()
+                rows = await self._search_with_retries(vector, embedding_model, top_k)
         except TimeoutError as exc:
+            logger.error(
+                "PostgreSQL retrieval timed out after %s seconds (host %s).",
+                self._query_timeout_seconds,
+                self._host,
+            )
             raise RetrievalStoreError("The PostgreSQL retrieval query timed out.") from exc
         except (psycopg.Error, OSError) as exc:
+            # The client only sees a generic message; this log line on the AI machine keeps the real reason.
+            logger.error(
+                "PostgreSQL retrieval failed (host %s): %s", self._host, self._describe(exc)
+            )
             raise RetrievalStoreError("The PostgreSQL retrieval service is unavailable.") from exc
 
         results: list[dict[str, Any]] = []
@@ -111,3 +110,63 @@ class PostgresVectorStore:
                 }
             )
         return results
+
+    async def _search_with_retries(
+        self, vector: str, embedding_model: str, top_k: int
+    ) -> list[dict[str, Any]]:
+        for attempt in range(1, _CONNECT_ATTEMPTS + 1):
+            try:
+                return await self._search_once(vector, embedding_model, top_k)
+            except (psycopg.OperationalError, OSError) as exc:
+                if attempt == _CONNECT_ATTEMPTS or not _is_retryable(exc):
+                    raise
+                delay = _RETRY_DELAYS_SECONDS[attempt - 1]
+                logger.warning(
+                    "PostgreSQL connection attempt %s of %s failed (host %s), retrying in %s s: %s",
+                    attempt,
+                    _CONNECT_ATTEMPTS,
+                    self._host,
+                    delay,
+                    self._describe(exc),
+                )
+                await asyncio.sleep(delay)
+        raise AssertionError("unreachable")
+
+    async def _search_once(
+        self, vector: str, embedding_model: str, top_k: int
+    ) -> list[dict[str, Any]]:
+        timeout = min(self._connect_timeout_seconds, 60.0)
+        async with await psycopg.AsyncConnection.connect(
+            host=self._host,
+            port=self._port,
+            dbname=self._database,
+            user=self._user,
+            password=self._password,
+            connect_timeout=max(1, math.ceil(timeout)),
+            sslmode=self._sslmode,
+        ) as connection:
+            async with connection.cursor(row_factory=dict_row) as cursor:
+                await cursor.execute(
+                    "SELECT set_config('statement_timeout', %s, true)",
+                    (f"{math.ceil(self._query_timeout_seconds * 1000)}ms",),
+                )
+                await cursor.execute(
+                    RETRIEVAL_SQL,
+                    (vector, embedding_model, vector, top_k),
+                )
+                return await cursor.fetchall()
+
+    def _describe(self, exc: BaseException) -> str:
+        """One log-safe line: the error type and the database's own message, never the password."""
+        text = " ".join(str(exc).split())
+        if self._password:
+            text = text.replace(self._password, "***")
+        if len(text) > _MAX_LOGGED_ERROR_CHARS:
+            text = text[:_MAX_LOGGED_ERROR_CHARS] + "..."
+        return f"{type(exc).__name__}: {text}" if text else type(exc).__name__
+
+
+def _is_retryable(exc: BaseException) -> bool:
+    if isinstance(exc, psycopg.errors.QueryCanceled):
+        return False  # the statement_timeout fired: the query itself is slow, a retry would be slow too
+    return "password authentication failed" not in str(exc)

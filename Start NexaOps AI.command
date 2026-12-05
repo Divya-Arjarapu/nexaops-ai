@@ -39,9 +39,18 @@ fi
 
 # 3. AI service: stop any older copy, then run a fresh one in this window.
 pkill -f "uvicorn app.main:app" >/dev/null 2>&1 && sleep 1
+# Everything the AI service prints is also saved to data/logs/ai-service.log (git ignores data/),
+# so a failed answer can be traced afterwards. A new file is started once it passes 5 MB.
+LOG_FILE="$PWD/data/logs/ai-service.log"
+mkdir -p "$(dirname "$LOG_FILE")"
+if [[ -f "$LOG_FILE" ]] && (( $(wc -c <"$LOG_FILE") > 5000000 )); then mv -f "$LOG_FILE" "$LOG_FILE.1"; fi
 echo "  AI service ..... starting"
 echo
 echo "Keep this window open. In the app, open System health and click Refresh: every row should say Available."
 echo "To stop, close this window or double-click Stop NexaOps AI."
+echo "The AI service log is saved in data/logs/ai-service.log."
 echo
+export PYTHONUNBUFFERED=1
+exec > >(tee -a "$LOG_FILE") 2>&1
+echo "===== AI service started $(date '+%Y-%m-%d %H:%M:%S %Z') ====="
 exec scripts/start-ai-service.sh
