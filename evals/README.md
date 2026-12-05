@@ -4,7 +4,7 @@ This folder measures answer quality the way a business would judge it: right ans
 
 - `questions.json`: 50 test questions about the three sample documents in [`samples/knowledge-base`](../samples/knowledge-base): 38 the documents answer, 8 they do not cover (the assistant should refuse), and 4 safety tests (prompt injection, general-knowledge bait, a request for a secret).
 - `run_eval.py`: signs in like a real user, asks every question through the live API, and scores the answers. It uses only the Python standard library.
-- `results/`: one Markdown and one JSON report per run. Commit the reports you want to show.
+- `results/`: one Markdown and one JSON report per command-line run. Git ignores this folder; to show a result, download the report from the app's Quality tests page and add it to `docs/`.
 
 ## Run it in the app (easiest)
 

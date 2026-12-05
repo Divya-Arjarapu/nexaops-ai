@@ -31,3 +31,6 @@ target/
 
 # Local originals and processing artifacts
 /data/
+
+# Eval reports are personal run output; download the one you want to show from the app.
+evals/results/
