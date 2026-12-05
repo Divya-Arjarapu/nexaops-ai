@@ -3,9 +3,11 @@ import {
   AdminApiError,
   confirmDocumentRemoval,
   deleteAdminDocument,
+  getDocumentProcessingHistory,
   listAdminDocuments,
   loginAdmin,
   logoutAdmin,
+  retryAdminDocument,
   type ManagedDocument,
 } from '../api/admin.ts'
 import { DocumentUpload } from './DocumentUpload.tsx'
@@ -13,9 +15,10 @@ import { DocumentUpload } from './DocumentUpload.tsx'
 type Props = {
   token: string | null
   onTokenChange: (token: string | null) => void
+  entraAdmin?: boolean
 }
 
-export function AdminDocumentManager({ token, onTokenChange }: Props) {
+export function AdminDocumentManager({ token, onTokenChange, entraAdmin = false }: Props) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [loginBusy, setLoginBusy] = useState(false)
@@ -24,8 +27,9 @@ export function AdminDocumentManager({ token, onTokenChange }: Props) {
   const [listBusy, setListBusy] = useState(false)
   const [listError, setListError] = useState('')
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [historyByDocument, setHistoryByDocument] = useState<Record<string, Awaited<ReturnType<typeof getDocumentProcessingHistory>>>>({})
 
-  const refreshDocuments = useCallback(async (activeToken: string) => {
+  const refreshDocuments = useCallback(async (activeToken: string | null) => {
     setListBusy(true)
     setListError('')
     try {
@@ -44,10 +48,10 @@ export function AdminDocumentManager({ token, onTokenChange }: Props) {
   }, [onTokenChange])
 
   useEffect(() => {
-    if (!token) return
+    if (!token && !entraAdmin) return
     const timeout = window.setTimeout(() => void refreshDocuments(token), 0)
     return () => window.clearTimeout(timeout)
-  }, [token, refreshDocuments])
+  }, [token, entraAdmin, refreshDocuments])
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -75,7 +79,7 @@ export function AdminDocumentManager({ token, onTokenChange }: Props) {
   }
 
   async function removeDocument(document: ManagedDocument) {
-    if (!token || deletingId) return
+    if ((!token && !entraAdmin) || deletingId) return
     const confirmed = confirmDocumentRemoval(document.filename, window.confirm.bind(window))
     if (!confirmed) return
     setDeletingId(document.documentId)
@@ -96,24 +100,46 @@ export function AdminDocumentManager({ token, onTokenChange }: Props) {
     }
   }
 
+  async function retryDocument(document: ManagedDocument) {
+    if ((!token && !entraAdmin) || document.status !== 'FAILED') return
+    setListError('')
+    try {
+      await retryAdminDocument(token, document.documentId)
+      await refreshDocuments(token)
+    } catch (error) {
+      setListError(error instanceof Error ? error.message : 'The document could not be retried.')
+    }
+  }
+
+  async function loadHistory(document: ManagedDocument) {
+    try {
+      const history = await getDocumentProcessingHistory(token, document.documentId)
+      setHistoryByDocument((current) => ({ ...current, [document.documentId]: history }))
+    } catch (error) {
+      setListError(error instanceof Error ? error.message : 'Processing history could not be loaded.')
+    }
+  }
+
   return <section className="admin-document-manager" aria-labelledby="admin-documents-title">
     <div className="admin-manager-heading">
       <div>
         <p className="section-label">ADMIN WORKSPACE</p>
         <h2 id="admin-documents-title">Document management</h2>
-        <p>Sign in to add and manage knowledge documents. Search and answers remain available.</p>
+        <p>{token || entraAdmin
+          ? 'Add, track and remove the documents that answers are based on.'
+          : 'Sign in to add and manage knowledge documents. Search and answers remain available.'}</p>
       </div>
-      {token && <button className="admin-logout-button" type="button" onClick={() => void signOut()}>Sign out</button>}
+      {token && !entraAdmin && <button className="admin-logout-button" type="button" onClick={() => void signOut()}>Sign out</button>}
     </div>
 
-    {!token ? <form className="admin-login-form" onSubmit={(event) => void signIn(event)}>
+    {!token && !entraAdmin ? <form className="admin-login-form" onSubmit={(event) => void signIn(event)}>
       <label>Admin username<input autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} required disabled={loginBusy} /></label>
       <label>Admin password<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required disabled={loginBusy} /></label>
       <button className="send-button" type="submit" disabled={loginBusy || !username.trim() || !password}>{loginBusy ? 'Signing in…' : 'Sign in'}</button>
       {loginError && <p className="admin-manager-error" role="alert">{loginError}</p>}
     </form> : <>
       <section className="knowledge-upload" aria-labelledby="knowledge-upload-title">
-        <div><h3 id="knowledge-upload-title">Add a document</h3><p>Upload one PDF or plain-text file at a time. You can repeat this for additional documents.</p></div>
+        <div><h3 id="knowledge-upload-title">Add documents</h3><p>Upload up to five PDF or plain-text files at once. Each file is processed separately and can be retried if it fails.</p></div>
         <DocumentUpload token={token} onUploaded={() => void refreshDocuments(token)} onSessionExpired={() => {
           setDocuments([])
           setLoginError('Your admin session expired. Sign in again to manage documents.')
@@ -122,7 +148,7 @@ export function AdminDocumentManager({ token, onTokenChange }: Props) {
       </section>
 
       <div className="admin-document-list-heading">
-        <div><h3>Uploaded documents</h3><p>Files and indexed passages stored in your local knowledge base.</p></div>
+        <div><h3>Uploaded documents</h3><p>Files and indexed passages in the knowledge base.</p></div>
         <button type="button" onClick={() => void refreshDocuments(token)} disabled={listBusy}>{listBusy ? 'Refreshing…' : 'Refresh list'}</button>
       </div>
       {listError && <p className="admin-manager-error" role="alert">{listError}</p>}
@@ -134,9 +160,18 @@ export function AdminDocumentManager({ token, onTokenChange }: Props) {
                 <strong>{document.filename}</strong><span>{new Date(document.uploadedAt).toLocaleString()} · {document.status}</span>
               </div></div>
               <div className="admin-document-counts"><span>{document.chunkCount} chunks</span><span>{document.embeddedChunkCount} embedded</span></div>
+              <div className="admin-document-processing"><span>{document.processingAttempts} attempts</span>{document.statusMessage && <p>{document.statusMessage}</p>}</div>
+              <button type="button" onClick={() => void loadHistory(document)}>History</button>
+              {document.status === 'FAILED' && <button type="button" onClick={() => void retryDocument(document)}>Retry</button>}
               <button type="button" className="admin-remove-button" onClick={() => void removeDocument(document)} disabled={deletingId !== null}>
                 {deletingId === document.documentId ? 'Removing…' : 'Remove'}
               </button>
+              {historyByDocument[document.documentId] && <ol className="admin-processing-history">
+                {historyByDocument[document.documentId].map((attempt) => <li key={attempt.attemptNumber}>
+                  Attempt {attempt.attemptNumber}: {attempt.state} · {new Date(attempt.startedAt).toLocaleString()}
+                  {attempt.errorMessage && <span>{attempt.errorMessage}</span>}
+                </li>)}
+              </ol>}
             </article>)}
           </div>}
     </>}

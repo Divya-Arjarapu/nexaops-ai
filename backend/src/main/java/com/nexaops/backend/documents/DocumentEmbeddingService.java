@@ -14,18 +14,21 @@ public class DocumentEmbeddingService {
     public static final int VECTOR_DIMENSIONS = 768;
 
     private final DocumentEmbeddingPersistenceService persistenceService;
+    private final DocumentPersistenceService documentPersistenceService;
     private final DocumentEmbeddingClient embeddingClient;
     private final String embeddingModel;
     private final int batchSize;
 
     public DocumentEmbeddingService(
             DocumentEmbeddingPersistenceService persistenceService,
+            DocumentPersistenceService documentPersistenceService,
             DocumentEmbeddingClient embeddingClient,
             @Value("${nexaops.ai-service.embedding-model}") String embeddingModel,
             @Value("${nexaops.ai-service.embedding-batch-size}") int batchSize
     ) {
         if (batchSize < 1) throw new IllegalArgumentException("Embedding batch size must be positive.");
         this.persistenceService = persistenceService;
+        this.documentPersistenceService = documentPersistenceService;
         this.embeddingClient = embeddingClient;
         this.embeddingModel = embeddingModel;
         this.batchSize = batchSize;
@@ -38,36 +41,59 @@ public class DocumentEmbeddingService {
         }
 
         List<PendingDocumentChunk> pending = work.pendingChunks();
-        if (pending.isEmpty()) {
-            return new DocumentEmbeddingResponse(
-                    documentId, embeddingModel, work.totalChunkCount(), 0,
-                    work.totalChunkCount(), 0, "complete", "All document chunks already have embeddings."
-            );
-        }
+        try {
+            if (work.totalChunkCount() < 1
+                    || work.alreadyEmbeddedChunkCount() + pending.size() != work.totalChunkCount()) {
+                throw new DocumentUploadException(
+                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        "The document has no complete set of chunks to embed."
+                );
+            }
 
-        List<List<Double>> embeddings = new ArrayList<>(pending.size());
-        for (int start = 0; start < pending.size(); start += batchSize) {
-            int end = Math.min(start + batchSize, pending.size());
-            List<PendingDocumentChunk> batch = pending.subList(start, end);
-            EmbeddingGenerationResponse response = embeddingClient.generate(
-                    embeddingModel,
-                    batch.stream().map(PendingDocumentChunk::content).toList()
-            );
-            embeddings.addAll(validateResponse(response, batch.size()));
-        }
+            if (pending.isEmpty()) {
+                persistenceService.markReadyIfFullyEmbedded(documentId, work.totalChunkCount());
+                return response(documentId, work.totalChunkCount(), 0, work.totalChunkCount());
+            }
 
-        // No vectors are written unless every requested batch passed validation.
-        int newlyEmbedded = persistenceService.storeEmbeddings(documentId, embeddingModel, pending, embeddings);
-        int alreadyEmbedded = work.totalChunkCount() - newlyEmbedded;
+            documentPersistenceService.updateStatus(
+                    documentId, DocumentProcessingStatus.PROCESSING, "Generating document embeddings."
+            );
+            List<List<Double>> embeddings = new ArrayList<>(pending.size());
+            for (int start = 0; start < pending.size(); start += batchSize) {
+                int end = Math.min(start + batchSize, pending.size());
+                List<PendingDocumentChunk> batch = pending.subList(start, end);
+                EmbeddingGenerationResponse result = embeddingClient.generate(
+                        embeddingModel,
+                        batch.stream().map(PendingDocumentChunk::content).toList()
+                );
+                embeddings.addAll(validateResponse(result, batch.size()));
+            }
+
+            // Persist only after every batch has succeeded; storeEmbeddings is transactional.
+            int newlyEmbedded = persistenceService.storeEmbeddings(documentId, embeddingModel, pending, embeddings);
+            persistenceService.markReadyIfFullyEmbedded(documentId, work.totalChunkCount());
+            return response(
+                    documentId,
+                    work.totalChunkCount(),
+                    newlyEmbedded,
+                    work.totalChunkCount() - newlyEmbedded
+            );
+        } catch (RuntimeException exception) {
+            try {
+                documentPersistenceService.updateStatus(
+                        documentId, DocumentProcessingStatus.FAILED, "Document processing failed; retry processing."
+                );
+            } catch (RuntimeException statusFailure) {
+                exception.addSuppressed(statusFailure);
+            }
+            throw exception;
+        }
+    }
+
+    private DocumentEmbeddingResponse response(UUID documentId, int total, int newlyEmbedded, int alreadyEmbedded) {
         return new DocumentEmbeddingResponse(
-                documentId,
-                embeddingModel,
-                work.totalChunkCount(),
-                newlyEmbedded,
-                alreadyEmbedded,
-                0,
-                "complete",
-                "Embeddings are stored for all document chunks."
+                documentId, embeddingModel, total, newlyEmbedded, alreadyEmbedded, 0,
+                DocumentProcessingStatus.READY.name(), "All document chunks have persisted embeddings."
         );
     }
 

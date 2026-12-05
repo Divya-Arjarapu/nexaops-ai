@@ -12,6 +12,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import com.nexaops.backend.security.EntraSecurityConfiguration;
+import org.springframework.security.oauth2.jwt.Jwt;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -25,7 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = {AdminAuthController.class, AdminDocumentController.class}, properties = {
         "nexaops.admin.username=workspace-admin", "nexaops.admin.password=local-test-secret"
 })
-@Import({AdminSecurityConfiguration.class, AdminAuthService.class})
+@Import({EntraSecurityConfiguration.class, AdminAuthService.class})
 class AdminControllerTest {
 
     @Autowired
@@ -70,7 +73,7 @@ class AdminControllerTest {
         String token = authService.login("workspace-admin", "local-test-secret").token();
         UUID id = UUID.randomUUID();
         when(documentService.list()).thenReturn(List.of(new ManagedDocument(
-                id, "policy.txt", OffsetDateTime.parse("2026-10-24T12:30:00Z"), "ready", 3, 2)));
+                id, "policy.txt", OffsetDateTime.parse("2026-10-24T12:30:00Z"), "READY", 3, 2, "Indexed.", 1)));
 
         mockMvc.perform(get("/api/admin/documents").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
@@ -82,6 +85,15 @@ class AdminControllerTest {
         mockMvc.perform(delete("/api/admin/documents/{id}", id).header("Authorization", "Bearer " + token))
                 .andExpect(status().isNoContent());
         verify(documentService).delete(id);
+    }
+
+    @Test
+    void memberCannotListAdministrativeDocuments() throws Exception {
+        Jwt memberJwt = Jwt.withTokenValue("verified-member-token").header("alg", "RS256")
+                .subject("member-subject").claim("roles", List.of("MEMBER")).build();
+        var member = new com.nexaops.backend.security.EntraJwtAuthenticationConverter().convert(memberJwt);
+        mockMvc.perform(get("/api/admin/documents").with(authentication(member)))
+                .andExpect(status().isForbidden());
     }
 
     @Test

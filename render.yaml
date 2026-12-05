@@ -1,0 +1,89 @@
+# Render Blueprint for the free-tier demo. Every secret uses `sync: false`, so Render asks for the value in its
+# dashboard and nothing sensitive is stored in this repository. Free web services sleep after 15 minutes idle.
+services:
+  - type: web
+    name: nexaops-divya-api
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    buildFilter:                       # redeploy (and restart) the API only when backend code changes
+      paths:
+        - backend/**
+      ignoredPaths:
+        - backend/**/*.md
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: cloud
+      - key: FLYWAY_ENABLED            # fresh Neon database: migrations V1..V5 are applied on first start
+        value: "true"
+      - key: POSTGRES_HOST             # e.g. ep-xxxx.ap-southeast-1.aws.neon.tech (direct, non-pooler host)
+        sync: false
+      - key: POSTGRES_PORT
+        value: "5432"
+      - key: POSTGRES_DB               # Neon default database name
+        value: neondb
+      - key: POSTGRES_USER             # Neon default owner role
+        value: neondb_owner
+      - key: POSTGRES_PASSWORD
+        sync: false
+      - key: POSTGRES_JDBC_PARAMS
+        value: "?sslmode=require"
+      - key: AI_SERVICE_BASE_URL       # https://<your-ngrok-dev-domain> (FastAPI on the presenter's Mac)
+        sync: false
+      - key: AI_INTERNAL_JWT_KEY_ID
+        value: nexaops-cloud-1
+      - key: AI_INTERNAL_JWT_PRIVATE_KEY_PATH   # add a Secret File named internal-jwt-private.pem
+        value: /etc/secrets/internal-jwt-private.pem
+      # Microsoft Entra is optional. To enable it later add ENTRA_ISSUER_URI and ENTRA_API_AUDIENCE here and the
+      # VITE_ENTRA_* values on the web service (see docs/entra-authentication.md).
+      - key: NEXAOPS_CORS_ALLOWED_ORIGINS   # the static site below; change if Render adds a suffix to its URL
+        value: https://nexaops-divya-web.onrender.com
+      - key: NEXAOPS_LEGACY_ADMIN_ENABLED
+        value: "false"
+      - key: NEXAOPS_DEMO_ENABLED
+        value: "true"
+      - key: NEXAOPS_DEMO_MEMBER_PASSWORD   # 12+ characters; share publicly for reviewers if you wish
+        sync: false
+      - key: NEXAOPS_DEMO_ADMIN_PASSWORD    # 12+ characters; share privately
+        sync: false
+      - key: DOCUMENT_MAX_UPLOAD_BYTES
+        value: "5242880"
+
+  - type: web
+    name: nexaops-divya-web
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    autoDeploy: true
+    buildFilter:                       # rebuild the site only when frontend code changes
+      paths:
+        - frontend/**
+      ignoredPaths:
+        - frontend/**/*.md
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(), microphone=(), geolocation=()
+    envVars:
+      - key: VITE_API_BASE_URL         # the API above; change if Render adds a suffix to its URL
+        value: https://nexaops-divya-api.onrender.com/api
+      - key: NODE_VERSION
+        value: "22"

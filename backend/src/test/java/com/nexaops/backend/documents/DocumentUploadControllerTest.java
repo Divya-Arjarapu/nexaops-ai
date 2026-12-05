@@ -3,7 +3,7 @@ package com.nexaops.backend.documents;
 import java.util.UUID;
 
 import com.nexaops.backend.admin.AdminAuthService;
-import com.nexaops.backend.admin.AdminSecurityConfiguration;
+import com.nexaops.backend.security.EntraSecurityConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -21,7 +21,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = DocumentUploadController.class, properties = {
         "nexaops.admin.username=test-admin", "nexaops.admin.password=test-secret"
 })
-@Import({AdminSecurityConfiguration.class, AdminAuthService.class})
+@Import({EntraSecurityConfiguration.class, AdminAuthService.class})
 class DocumentUploadControllerTest {
 
     @Autowired
@@ -38,15 +38,16 @@ class DocumentUploadControllerTest {
         MockMultipartFile file = new MockMultipartFile("file", "same.txt", "text/plain", "content".getBytes());
         UUID firstId = UUID.randomUUID();
         UUID secondId = UUID.randomUUID();
-        when(uploadService.upload(any())).thenReturn(
-                new DocumentUploadResponse(firstId, "same.txt", "ready", 7, null, 1, 0, "stored"),
-                new DocumentUploadResponse(secondId, "same.txt", "ready", 7, null, 1, 0, "stored"));
+        when(uploadService.enqueue(any())).thenReturn(
+                new DocumentUploadResponse(firstId, "same.txt", "UPLOADED", 0, null, 0, 0, "queued"),
+                new DocumentUploadResponse(secondId, "same.txt", "UPLOADED", 0, null, 0, 0, "queued"));
 
         mockMvc.perform(multipart("/api/documents").file(file)).andExpect(status().isUnauthorized());
         String token = authService.login("test-admin", "test-secret").token();
         mockMvc.perform(multipart("/api/documents").file(file).header("Authorization", "Bearer " + token))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.documentId").value(firstId.toString()));
+                .andExpect(status().isAccepted()).andExpect(jsonPath("$.status").value("UPLOADED"))
+                .andExpect(jsonPath("$.documentId").value(firstId.toString()));
         mockMvc.perform(multipart("/api/documents").file(file).header("Authorization", "Bearer " + token))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.documentId").value(secondId.toString()));
+                .andExpect(status().isAccepted()).andExpect(jsonPath("$.documentId").value(secondId.toString()));
     }
 }

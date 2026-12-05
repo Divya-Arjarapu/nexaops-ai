@@ -1,4 +1,5 @@
 import { resolveApiBaseUrl } from './aiHealth.ts'
+import { getApiAccessToken, reportApiUnauthorized } from '../auth/apiToken.ts'
 
 export type RagReference = {
   sourceId: string
@@ -35,11 +36,13 @@ export async function requestRagAnswer(
   input: RagAnswerInput,
   fetcher: typeof fetch = fetch,
 ): Promise<RagAnswerResponse> {
+  const token = await getApiAccessToken()
   const response = await fetcher(`${resolveApiBaseUrl()}/rag/answer`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify({ query: input.query.trim(), top_k: input.topK }),
   })
+  reportApiUnauthorized(response.status)
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok) {
     const message = typeof body === 'object' && body !== null && 'message' in body && typeof body.message === 'string'

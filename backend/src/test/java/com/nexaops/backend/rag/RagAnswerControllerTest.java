@@ -2,9 +2,12 @@ package com.nexaops.backend.rag;
 
 import java.util.List;
 
+import com.nexaops.backend.admin.AdminAuthService;
+import com.nexaops.backend.security.EntraSecurityConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -15,11 +18,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(RagAnswerController.class)
+@WebMvcTest(controllers = RagAnswerController.class, properties = {
+        "nexaops.admin.username=test-admin", "nexaops.admin.password=test-secret"
+})
+@Import({EntraSecurityConfiguration.class, AdminAuthService.class})
 class RagAnswerControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private AdminAuthService authService;
 
     @MockitoBean
     private RagAnswerService ragAnswerService;
@@ -34,7 +43,8 @@ class RagAnswerControllerTest {
                 .thenReturn(new RagAnswerResponse("Who approves access?", "A system administrator [S1].",
                         true, List.of(citation), List.of(source)));
 
-        mockMvc.perform(post("/api/rag/answer")
+        String token = authService.login("test-admin", "test-secret").token();
+        mockMvc.perform(post("/api/rag/answer").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"query\":\"Who approves access?\",\"top_k\":5}"))
                 .andExpect(status().isOk())
@@ -52,7 +62,8 @@ class RagAnswerControllerTest {
                 .thenThrow(new RagException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,
                         "The answer service is unavailable or timed out."));
 
-        mockMvc.perform(post("/api/rag/answer")
+        String token = authService.login("test-admin", "test-secret").token();
+        mockMvc.perform(post("/api/rag/answer").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"query\":\"query\",\"top_k\":5}"))
                 .andExpect(status().isServiceUnavailable())
@@ -61,7 +72,8 @@ class RagAnswerControllerTest {
 
     @Test
     void rejectsMalformedRequestFieldTypesWithSafeBadRequest() throws Exception {
-        mockMvc.perform(post("/api/rag/answer")
+        String token = authService.login("test-admin", "test-secret").token();
+        mockMvc.perform(post("/api/rag/answer").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"query\":\"query\",\"top_k\":\"many\"}"))
                 .andExpect(status().isBadRequest())

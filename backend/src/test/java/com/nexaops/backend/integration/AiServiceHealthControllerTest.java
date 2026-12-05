@@ -3,9 +3,12 @@ package com.nexaops.backend.integration;
 import com.nexaops.backend.integration.AiIntegrationHealthResponse.ComponentHealth;
 import com.nexaops.backend.integration.AiIntegrationHealthResponse.HealthState;
 import com.nexaops.backend.integration.AiIntegrationHealthResponse.ModelHealth;
+import com.nexaops.backend.admin.AdminAuthService;
+import com.nexaops.backend.security.EntraSecurityConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -16,11 +19,17 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(AiServiceHealthController.class)
+@WebMvcTest(controllers = AiServiceHealthController.class, properties = {
+        "nexaops.admin.username=test-admin", "nexaops.admin.password=test-secret"
+})
+@Import({EntraSecurityConfiguration.class, AdminAuthService.class})
 class AiServiceHealthControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private AdminAuthService authService;
 
     @MockitoBean
     private AiServiceHealthService aiServiceHealthService;
@@ -35,7 +44,8 @@ class AiServiceHealthControllerTest {
                 new ModelHealth("nomic-embed-text", HealthState.UP, true, "Model is installed.")
         ));
 
-        mockMvc.perform(get("/api/ai/health").accept(MediaType.APPLICATION_JSON))
+        String token = authService.login("test-admin", "test-secret").token();
+        mockMvc.perform(get("/api/ai/health").header("Authorization", "Bearer " + token).accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(jsonPath("$.javaBackend.status").value("UP"))

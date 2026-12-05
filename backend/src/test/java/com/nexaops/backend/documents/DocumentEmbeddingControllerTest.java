@@ -11,7 +11,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import com.nexaops.backend.admin.AdminAuthService;
-import com.nexaops.backend.admin.AdminSecurityConfiguration;
+import com.nexaops.backend.security.EntraSecurityConfiguration;
 
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -22,7 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = DocumentEmbeddingController.class, properties = {
         "nexaops.admin.username=test-admin", "nexaops.admin.password=test-secret"
 })
-@Import({AdminSecurityConfiguration.class, AdminAuthService.class})
+@Import({EntraSecurityConfiguration.class, AdminAuthService.class})
 class DocumentEmbeddingControllerTest {
 
     @Autowired

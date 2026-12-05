@@ -1,4 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { AuditLog } from './components/AuditLog.tsx'
+import { QualityTests } from './components/QualityTests.tsx'
 import {
   fetchAiIntegrationHealth,
   type AiIntegrationHealth,
@@ -7,12 +9,15 @@ import {
   type ModelHealth,
 } from './api/aiHealth.ts'
 import { SemanticSearch } from './components/SemanticSearch.tsx'
+import { configureApiTokenProvider } from './auth/apiToken.ts'
+import { requestRagAnswer, type RagCitation } from './api/rag.ts'
 import './App.css'
 
 type Message = {
   id: number
   role: 'user' | 'assistant'
   content: string
+  citations?: RagCitation[]
 }
 
 type HealthRowCheck = ComponentHealth | ModelHealth
@@ -76,16 +81,28 @@ const suggestions = [
   },
 ]
 
-function App() {
+function App({ onSignOut, signedInAs, roles = [], authMethod }: { onSignOut?: () => void; signedInAs?: string; roles?: string[]; authMethod?: string }) {
+  const isAdmin = roles.includes('ADMIN')
+  const isMember = roles.includes('MEMBER')
+  const [auditOpen, setAuditOpen] = useState(false)
+  const [qualityOpen, setQualityOpen] = useState(false)
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [activeConversation, setActiveConversation] = useState('New conversation')
   const [systemHealth, setSystemHealth] = useState<AiIntegrationHealth | null>(null)
-  const [healthLoading, setHealthLoading] = useState(true)
+  const [healthLoading, setHealthLoading] = useState(isAdmin)
   const [healthError, setHealthError] = useState('')
   const [adminToken, setAdminToken] = useState<string | null>(null)
+  const [answering, setAnswering] = useState(false)
+  const requestId = useRef(0)
+
+  useEffect(() => {
+    if (signedInAs) return
+    configureApiTokenProvider(async () => adminToken)
+    return () => configureApiTokenProvider(null)
+  }, [adminToken, signedInAs])
 
   async function refreshHealth() {
     setHealthLoading(true)
@@ -104,6 +121,8 @@ function App() {
   }
 
   useEffect(() => {
+    // Detailed AI/model diagnostics are an ADMIN-only endpoint; members never call it.
+    if (!isAdmin) return
     const controller = new AbortController()
     void fetchAiIntegrationHealth(fetch, controller.signal)
       .then((result) => {
@@ -120,7 +139,7 @@ function App() {
         if (!controller.signal.aborted) setHealthLoading(false)
       })
     return () => controller.abort()
-  }, [])
+  }, [isAdmin])
 
   const overallHealth = healthError
     ? 'error'
@@ -137,14 +156,18 @@ function App() {
   }[overallHealth]
 
   function startNewChat() {
+    requestId.current += 1
+    setAnswering(false)
     setMessages([])
     setInput('')
     setActiveConversation('New conversation')
     setSidebarOpen(false)
     setSearchOpen(false)
+    setAuditOpen(false)
+    setQualityOpen(false)
   }
 
-  function sendMessage(event: FormEvent<HTMLFormElement>) {
+  async function sendMessage(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
     const content = input.trim()
@@ -158,11 +181,29 @@ function App() {
 
     setMessages((previous) => [...previous, userMessage])
     setInput('')
+    const thisRequest = ++requestId.current
+    setAnswering(true)
     setActiveConversation(
       content.length > 32 ? `${content.slice(0, 32)}…` : content,
     )
 
-    // The real AI response will be connected to our backend in a later step.
+    try {
+      const response = await requestRagAnswer({ query: content, topK: 5 })
+      if (thisRequest === requestId.current) {
+        setMessages((previous) => [...previous, {
+          id: Date.now(), role: 'assistant', content: response.answer, citations: response.citations,
+        }])
+      }
+    } catch (error) {
+      if (thisRequest === requestId.current) {
+        setMessages((previous) => [...previous, {
+          id: Date.now(), role: 'assistant',
+          content: error instanceof Error ? error.message : 'The answer request could not be completed.',
+        }])
+      }
+    } finally {
+      if (thisRequest === requestId.current) setAnswering(false)
+    }
   }
 
   return (
@@ -202,20 +243,26 @@ function App() {
 
         <div className="sidebar-section">
           <p className="section-label">WORKSPACE</p>
-          <button className={`nav-item ${!searchOpen ? 'nav-item-active' : ''}`} onClick={() => setSearchOpen(false)}>
+          <button className={`nav-item ${!searchOpen && !auditOpen && !qualityOpen ? 'nav-item-active' : ''}`} onClick={() => { setSearchOpen(false); setAuditOpen(false); setQualityOpen(false) }}>
             <span className="nav-icon">⌂</span>
             <span>AI Assistant</span>
             <span className="nav-indicator" />
           </button>
-          <button className={`nav-item ${searchOpen ? 'nav-item-active' : ''}`} onClick={() => { setSearchOpen(true); setSidebarOpen(false) }}>
+          <button className={`nav-item ${searchOpen ? 'nav-item-active' : ''}`} onClick={() => { setSearchOpen(true); setAuditOpen(false); setQualityOpen(false); setSidebarOpen(false) }}>
             <span className="nav-icon">▤</span>
             <span>Knowledge base</span>
             {searchOpen && <span className="nav-indicator" />}
           </button>
-          <button className="nav-item" onClick={() => window.alert('Activity analytics will be available in a future milestone.')}>
+          {isAdmin && <button className={`nav-item ${auditOpen ? 'nav-item-active' : ''}`} onClick={() => { setAuditOpen(true); setSearchOpen(false); setQualityOpen(false); setSidebarOpen(false) }}>
             <span className="nav-icon">▥</span>
-            <span>Activity & insights</span>
-          </button>
+            <span>Audit & activity</span>
+            {auditOpen && <span className="nav-indicator" />}
+          </button>}
+          {isAdmin && <button className={`nav-item ${qualityOpen ? 'nav-item-active' : ''}`} onClick={() => { setQualityOpen(true); setAuditOpen(false); setSearchOpen(false); setSidebarOpen(false) }}>
+            <span className="nav-icon">✓</span>
+            <span>Quality tests</span>
+            {qualityOpen && <span className="nav-indicator" />}
+          </button>}
         </div>
 
         <div className="sidebar-section history-section">
@@ -240,10 +287,10 @@ function App() {
           </div>
 
           <div className="profile-row">
-            <div className="avatar">N</div>
+            <div className="avatar">{(signedInAs ?? 'N').trim().charAt(0).toUpperCase()}</div>
             <div className="profile-info">
-              <strong>Workspace user</strong>
-              <span>Personal workspace</span>
+              <strong>{signedInAs ?? 'Workspace user'}</strong>
+              <span>{isAdmin ? 'Administrator' : isMember ? 'Member' : 'No role assigned'}{authMethod === 'DEMO' ? ' · demo account' : authMethod === 'ENTRA' ? ' · Microsoft Entra' : ''}</span>
             </div>
             <button
               className="icon-button profile-menu"
@@ -269,12 +316,13 @@ function App() {
             <div className="breadcrumb">
               <span>Workspace</span>
               <span className="breadcrumb-divider">/</span>
-              <strong>{searchOpen ? 'Knowledge base' : 'AI Assistant'}</strong>
+              <strong>{qualityOpen ? 'Quality tests' : auditOpen ? 'Audit & activity' : searchOpen ? 'Knowledge base' : 'AI Assistant'}</strong>
             </div>
           </div>
 
           <div className="topbar-right">
-            <details className="system-health">
+            {signedInAs && <div className="signed-in-user"><span>{signedInAs}</span><button type="button" onClick={onSignOut}>Sign out</button></div>}
+            {isAdmin && <details className="system-health">
               <summary className={`system-health-summary health-${overallHealth}`}>
                 <span className="health-indicator-dot" aria-hidden="true" />
                 <span className="system-health-title">System health</span>
@@ -311,17 +359,23 @@ function App() {
                         <HealthRow label="Ollama" check={systemHealth.ollama} />
                         <HealthRow label="Generation model" check={systemHealth.generationModel} />
                         <HealthRow label="Embedding model" check={systemHealth.embeddingModel} />
+                        {(systemHealth.pythonAiService.status !== 'UP' || systemHealth.ollama.status !== 'UP') && (
+                          <p className="health-ai-hint">
+                            AI answers are off right now. To turn them on, double-click <strong>Start NexaOps AI</strong> in
+                            the nexaops-ai folder on the Mac that runs the AI service, then click Refresh.
+                          </p>
+                        )}
                       </>
                     ) : null}
                   </div>
                 )}
               </div>
-            </details>
+            </details>}
             <button
               className="help-button"
               onClick={() =>
                 window.alert(
-                  'NexaOps AI is being set up. Local AI and knowledge search will be connected in upcoming steps.',
+                  'Ask questions in AI Assistant, or open Knowledge base to search passages and upload documents. Answers cite the documents they come from; if the documents do not cover a question, NexaOps says so instead of guessing.',
                 )
               }
             >
@@ -331,7 +385,7 @@ function App() {
         </header>
 
         <section className="chat-scroll-area">
-          {searchOpen ? <SemanticSearch onClose={() => setSearchOpen(false)} adminToken={adminToken} onAdminTokenChange={setAdminToken} /> : messages.length === 0 ? (
+          {qualityOpen && isAdmin ? <QualityTests onClose={() => setQualityOpen(false)} username={signedInAs ?? 'admin'} /> : auditOpen && isAdmin ? <AuditLog onClose={() => setAuditOpen(false)} /> : searchOpen ? <SemanticSearch onClose={() => setSearchOpen(false)} adminToken={adminToken} onAdminTokenChange={setAdminToken} showAdminTools={signedInAs ? isAdmin : true} showMemberUpload={Boolean(signedInAs) && isMember && !isAdmin} entraSignedIn={Boolean(signedInAs)} /> : messages.length === 0 ? (
             <div className="welcome-container">
               <div className="welcome-eyebrow">
                 <span className="sparkle">✳</span>
@@ -413,11 +467,9 @@ function App() {
                       {message.role === 'user' ? 'You' : 'NexaOps AI'}
                     </span>
                     <p>{message.content}</p>
-                    {message.role === 'user' && (
-                      <span className="message-note">
-                        Message received. AI responses will be connected next.
-                      </span>
-                    )}
+                    {message.citations && message.citations.length > 0 && <div className="message-citations" aria-label="Answer sources">
+                      {message.citations.map((citation) => <span key={citation.sourceId}>[{citation.sourceId}] {citation.filename}{citation.pageNumber !== null ? ` · page ${citation.pageNumber}` : ''}</span>)}
+                    </div>}
                   </div>
                 </article>
               ))}
@@ -452,10 +504,10 @@ function App() {
               <button
                 className="send-button"
                 type="submit"
-                disabled={!input.trim()}
+                disabled={!input.trim() || answering}
                 aria-label="Send message"
               >
-                <span>Send</span>
+                <span>{answering ? 'Thinking…' : 'Send'}</span>
                 <span>↑</span>
               </button>
             </div>

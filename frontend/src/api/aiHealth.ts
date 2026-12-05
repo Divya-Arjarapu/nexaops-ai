@@ -1,3 +1,5 @@
+import { getApiAccessToken, reportApiUnauthorized } from '../auth/apiToken.ts'
+
 export type HealthStatus = 'UP' | 'DOWN' | 'UNKNOWN'
 
 export interface ComponentHealth {
@@ -18,7 +20,11 @@ export interface AiIntegrationHealth {
   embeddingModel: ModelHealth
 }
 
-export function resolveApiBaseUrl(configuredUrl?: string): string {
+// Every API module calls resolveApiBaseUrl() without arguments, so the default must read the build-time
+// setting; otherwise a separately hosted backend (e.g. https://api.example.com/api) would be ignored.
+export function resolveApiBaseUrl(
+  configuredUrl: string | undefined = import.meta.env?.VITE_API_BASE_URL,
+): string {
   return (configuredUrl?.trim() || '/api').replace(/\/$/, '')
 }
 
@@ -55,11 +61,13 @@ export async function fetchAiIntegrationHealth(
   fetcher: typeof fetch = fetch,
   signal?: AbortSignal,
 ): Promise<AiIntegrationHealth> {
+  const token = await getApiAccessToken()
   const response = await fetcher(`${apiBaseUrl}/ai/health`, {
-    headers: { Accept: 'application/json' },
+    headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     cache: 'no-store',
     signal,
   })
+  reportApiUnauthorized(response.status)
 
   if (!response.ok) {
     throw new Error(`Health check failed with HTTP ${response.status}.`)

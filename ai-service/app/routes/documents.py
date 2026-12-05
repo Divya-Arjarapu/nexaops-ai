@@ -1,11 +1,12 @@
 import os
 from io import BytesIO
 
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError, PdfStreamError
 
 from app.schemas import DocumentExtractionResponse, ExtractedPage
+from app.security import require_document_extraction
 
 router = APIRouter()
 MAX_UPLOAD_BYTES = int(os.getenv("DOCUMENT_MAX_UPLOAD_BYTES", "10485760"))
@@ -18,6 +19,7 @@ ALLOWED_PDF_MIME_TYPES = {"application/pdf", "application/octet-stream"}
 @router.post(
     "/documents/extract",
     response_model=DocumentExtractionResponse,
+    dependencies=[Depends(require_document_extraction)],
     responses={400: {}, 413: {}, 415: {}, 422: {}},
 )
 async def extract_document(file: UploadFile = File(...)) -> DocumentExtractionResponse:

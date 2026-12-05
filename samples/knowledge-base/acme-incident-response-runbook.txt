@@ -1,0 +1,45 @@
+ACME DIGITAL BANK - IT INCIDENT RESPONSE RUNBOOK
+Sample document for the NexaOps AI demo. Acme Digital Bank is a fictional company; all names, numbers and contacts are invented.
+Document owner: Site Reliability Engineering (SRE). Version 3.2. Review cycle: every 6 months.
+
+1. PURPOSE AND SCOPE
+This runbook explains how engineers detect, classify, escalate, resolve and review production incidents that affect Acme Digital Bank customers or internal teams. It applies to every production system: the mobile banking app, the payments gateway, the card authorization service, the core banking API and the internal employee portal.
+
+2. SEVERITY LEVELS
+P1 (Critical): a full outage or data-integrity problem in a customer-facing payment path, for example the payments gateway rejecting all transactions, or card authorizations failing for more than 5 percent of requests. Any suspected data breach is also a P1.
+P2 (High): a major feature is degraded for many customers but a workaround exists, for example UPI transfers delayed by more than 10 minutes, or the mobile app login failing for one region.
+P3 (Medium): a minor feature is broken or an internal tool is unavailable, with no direct customer money impact.
+P4 (Low): cosmetic problems, documentation errors, or questions that can wait for normal working hours.
+
+3. RESPONSE TARGETS
+Acknowledgement targets: P1 within 15 minutes, 24x7. P2 within 30 minutes, 24x7. P3 within 4 business hours. P4 by the next business day.
+Update cadence: P1 incidents need a stakeholder update every 30 minutes until resolved. P2 incidents need an update every 60 minutes.
+Resolution goals: P1 service restored within 4 hours; P2 within 1 business day.
+
+4. ROLES DURING A P1 OR P2 INCIDENT
+Incident Commander (IC): the primary on-call SRE takes the IC role by default. The IC coordinates the response and makes the final call on rollbacks; the IC does not debug.
+Communications Lead: the Customer Support duty manager writes customer-facing status page updates.
+Subject Matter Experts: engineers from the affected service join the incident bridge when the IC pages them.
+Scribe: any engineer on the bridge keeps a timeline in the incident ticket, including every decision and its timestamp.
+
+5. ESCALATION PATH
+Step 1: the monitoring alert pages the primary on-call SRE through PagerDuty.
+Step 2: if the primary on-call has not acknowledged within 15 minutes, PagerDuty pages the secondary on-call SRE automatically.
+Step 3: if a P1 is not acknowledged within 30 minutes, the Engineering Manager on duty is paged.
+Step 4: for every P1, the IC informs the Head of Engineering and the Customer Support lead within 30 minutes of declaring the incident.
+Step 5: if customer data may be exposed, the IC pages Security Operations immediately and the CISO must be notified within 1 hour.
+
+6. FIRST ACTIONS FOR A P1
+a) Declare the incident in the #inc-bridge Slack channel using the /incident command and open the video bridge.
+b) Check the deployment log. If a change was deployed in the last 2 hours to the affected service, roll it back first and investigate afterwards. Rollback beats a forward fix during a P1.
+c) Freeze all non-emergency production changes until the IC lifts the freeze.
+d) Publish the first status page update within 30 minutes, even if the cause is unknown.
+
+7. SUSPECTED SECURITY INCIDENTS
+Do not delete logs, reboot affected servers, or rotate credentials before Security Operations agrees, because evidence must be preserved. Isolate affected hosts from the network instead. Record who had access and when. Regulators may need to be informed, so the CISO decides on external notification.
+
+8. CLOSING AND POST-INCIDENT REVIEW
+An incident is closed only when the service is stable for 60 minutes and the IC confirms it. Every P1 and P2 needs a blameless post-incident review within 5 business days. The review lists the timeline, the root cause, what went well, what went badly, and action items with owners and due dates. Action items from P1 reviews must be completed within 30 days.
+
+9. CONTACTS
+SRE on-call: PagerDuty service "acme-sre-primary". Security Operations: PagerDuty service "acme-secops". IT Service Desk: extension 4357 (HELP) or the ServiceDesk portal.

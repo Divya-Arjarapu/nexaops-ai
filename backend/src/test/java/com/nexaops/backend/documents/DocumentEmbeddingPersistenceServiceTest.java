@@ -7,9 +7,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpStatus;
+import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -18,6 +20,33 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class DocumentEmbeddingPersistenceServiceTest {
+
+    @Test
+    void marksReadyOnlyThroughAConditionalCheckOfAllExpectedPersistedEmbeddings() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        when(jdbc.update(anyString(), any(Object[].class))).thenReturn(1);
+        DocumentEmbeddingPersistenceService service = new DocumentEmbeddingPersistenceService(jdbc);
+        UUID documentId = UUID.randomUUID();
+
+        service.markReadyIfFullyEmbedded(documentId, 3);
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).update(sql.capture(), eq(new Object[]{documentId, 3, 3, 3}));
+        assertTrue(sql.getValue().contains("SET status = 'READY'"));
+        assertTrue(sql.getValue().contains("c.embedding IS NOT NULL"));
+    }
+
+    @Test
+    void refusesToMarkDocumentReadyWhenThePersistedChunkCountsDoNotMatch() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        when(jdbc.update(anyString(), any(Object[].class))).thenReturn(0);
+        DocumentEmbeddingPersistenceService service = new DocumentEmbeddingPersistenceService(jdbc);
+
+        DocumentUploadException error = assertThrows(DocumentUploadException.class,
+                () -> service.markReadyIfFullyEmbedded(UUID.randomUUID(), 2));
+
+        assertEquals(HttpStatus.CONFLICT, error.status());
+    }
 
     @Test
     void persistsAsBoundVectorParametersAndNeverInterpolatesVectorIntoSql() {

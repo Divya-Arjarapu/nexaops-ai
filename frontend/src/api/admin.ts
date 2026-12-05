@@ -1,5 +1,6 @@
 import { resolveApiBaseUrl } from './aiHealth.ts'
 import { uploadDocument, type DocumentUploadResult } from './documents.ts'
+import { getApiAccessToken, reportApiUnauthorized } from '../auth/apiToken.ts'
 
 export type AdminLoginResult = { token: string; expiresAt: string }
 export type ManagedDocument = {
@@ -9,6 +10,16 @@ export type ManagedDocument = {
   status: string
   chunkCount: number
   embeddedChunkCount: number
+  statusMessage: string | null
+  processingAttempts: number
+}
+
+export type DocumentProcessingAttempt = {
+  attemptNumber: number
+  state: string
+  startedAt: string
+  completedAt: string | null
+  errorMessage: string | null
 }
 
 export class AdminApiError extends Error {
@@ -37,10 +48,12 @@ export async function loginAdmin(
   return body
 }
 
-export async function listAdminDocuments(token: string, fetcher: typeof fetch = fetch): Promise<ManagedDocument[]> {
+export async function listAdminDocuments(token: string | null, fetcher: typeof fetch = fetch): Promise<ManagedDocument[]> {
+  const accessToken = token ?? await getApiAccessToken()
   const response = await fetcher(`${resolveApiBaseUrl()}/admin/documents`, {
-    headers: authHeaders(token), cache: 'no-store',
+    headers: authHeaders(accessToken), cache: 'no-store',
   })
+  reportApiUnauthorized(response.status)
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok) throw responseError(response.status, body, 'The document list could not be loaded.')
   if (!Array.isArray(body) || body.some((item) => !isManagedDocument(item))) {
@@ -51,20 +64,48 @@ export async function listAdminDocuments(token: string, fetcher: typeof fetch = 
 
 export async function uploadAdminDocument(
   file: File,
-  token: string,
+  token: string | null,
   fetcher: typeof fetch = fetch,
 ): Promise<DocumentUploadResult> {
-  return uploadDocument(file, fetcher, token)
+  return uploadDocument(file, fetcher, token ?? await getApiAccessToken() ?? undefined)
 }
 
-export async function deleteAdminDocument(token: string, documentId: string, fetcher: typeof fetch = fetch): Promise<void> {
+export async function deleteAdminDocument(token: string | null, documentId: string, fetcher: typeof fetch = fetch): Promise<void> {
+  const accessToken = token ?? await getApiAccessToken()
   const response = await fetcher(`${resolveApiBaseUrl()}/admin/documents/${encodeURIComponent(documentId)}`, {
-    method: 'DELETE', headers: authHeaders(token),
+    method: 'DELETE', headers: authHeaders(accessToken),
   })
+  reportApiUnauthorized(response.status)
   if (!response.ok) {
     const body: unknown = await response.json().catch(() => null)
     throw responseError(response.status, body, 'The document could not be removed.')
   }
+}
+
+export async function retryAdminDocument(token: string | null, documentId: string, fetcher: typeof fetch = fetch): Promise<void> {
+  const accessToken = token ?? await getApiAccessToken()
+  const response = await fetcher(`${resolveApiBaseUrl()}/admin/documents/${encodeURIComponent(documentId)}/retry`, {
+    method: 'POST', headers: authHeaders(accessToken),
+  })
+  reportApiUnauthorized(response.status)
+  if (!response.ok) {
+    const body: unknown = await response.json().catch(() => null)
+    throw responseError(response.status, body, 'The document could not be queued for retry.')
+  }
+}
+
+export async function getDocumentProcessingHistory(token: string | null, documentId: string, fetcher: typeof fetch = fetch): Promise<DocumentProcessingAttempt[]> {
+  const accessToken = token ?? await getApiAccessToken()
+  const response = await fetcher(`${resolveApiBaseUrl()}/admin/documents/${encodeURIComponent(documentId)}/history`, {
+    headers: authHeaders(accessToken), cache: 'no-store',
+  })
+  reportApiUnauthorized(response.status)
+  const body: unknown = await response.json().catch(() => null)
+  if (!response.ok) throw responseError(response.status, body, 'Processing history could not be loaded.')
+  if (!Array.isArray(body) || body.some((item) => !isProcessingAttempt(item))) {
+    throw new Error('The backend returned an unexpected processing history response.')
+  }
+  return body
 }
 
 export async function logoutAdmin(token: string, fetcher: typeof fetch = fetch): Promise<void> {
@@ -81,8 +122,8 @@ export function confirmDocumentRemoval(filename: string, confirmAction: (message
   return confirmAction(`Remove “${filename}” and its stored passages? This cannot be undone.`)
 }
 
-function authHeaders(token: string): HeadersInit {
-  return { Authorization: `Bearer ${token}`, Accept: 'application/json' }
+function authHeaders(token: string | null): HeadersInit {
+  return { ...(token ? { Authorization: `Bearer ${token}` } : {}), Accept: 'application/json' }
 }
 
 function responseError(status: number, body: unknown, fallback: string): AdminApiError {
@@ -102,5 +143,16 @@ function isManagedDocument(value: unknown): value is ManagedDocument {
   const row = value as Record<string, unknown>
   return typeof row.documentId === 'string' && typeof row.filename === 'string' &&
     typeof row.uploadedAt === 'string' && typeof row.status === 'string' &&
-    typeof row.chunkCount === 'number' && typeof row.embeddedChunkCount === 'number'
+    typeof row.chunkCount === 'number' && typeof row.embeddedChunkCount === 'number' &&
+    (typeof row.statusMessage === 'string' || row.statusMessage === null) &&
+    typeof row.processingAttempts === 'number'
+}
+
+function isProcessingAttempt(value: unknown): value is DocumentProcessingAttempt {
+  if (typeof value !== 'object' || value === null) return false
+  const row = value as Record<string, unknown>
+  return typeof row.attemptNumber === 'number' && typeof row.state === 'string' &&
+    typeof row.startedAt === 'string' &&
+    (typeof row.completedAt === 'string' || row.completedAt === null) &&
+    (typeof row.errorMessage === 'string' || row.errorMessage === null)
 }

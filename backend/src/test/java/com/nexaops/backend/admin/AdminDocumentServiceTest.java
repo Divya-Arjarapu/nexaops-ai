@@ -45,21 +45,24 @@ class AdminDocumentServiceTest {
         when(row.getObject("id", UUID.class)).thenReturn(id);
         when(row.getString("original_filename")).thenReturn("policy.txt");
         when(row.getObject("created_at", OffsetDateTime.class)).thenReturn(uploadedAt);
-        when(row.getString("status")).thenReturn("ready");
+        when(row.getString("status")).thenReturn("READY");
         when(row.getInt("chunk_count")).thenReturn(4);
         when(row.getInt("embedded_chunk_count")).thenReturn(3);
         ManagedDocument mapped = mapper.getValue().mapRow(row, 0);
-        assertEquals(new ManagedDocument(id, "policy.txt", uploadedAt, "ready", 4, 3), mapped);
+        assertEquals(new ManagedDocument(id, "policy.txt", uploadedAt, "READY", 4, 3), mapped);
     }
 
     @Test
     void deletesOnlyRequestedDocumentAndReportsUnknownId() {
         UUID id = UUID.randomUUID();
+        when(jdbcTemplate.query(anyString(), org.mockito.ArgumentMatchers.<RowMapper<String>>any(), eq(id)))
+                .thenReturn(java.util.Collections.singletonList(null));
         when(jdbcTemplate.update(anyString(), eq(id))).thenReturn(1);
         service.delete(id);
         verify(jdbcTemplate).update("DELETE FROM nexaops.documents WHERE id = ?", id);
 
-        when(jdbcTemplate.update(anyString(), eq(id))).thenReturn(0);
+        when(jdbcTemplate.query(anyString(), org.mockito.ArgumentMatchers.<RowMapper<String>>any(), eq(id)))
+                .thenReturn(List.of());
         AdminDocumentException exception = assertThrows(AdminDocumentException.class, () -> service.delete(id));
         assertEquals(HttpStatus.NOT_FOUND, exception.status());
     }
@@ -67,7 +70,8 @@ class AdminDocumentServiceTest {
     @Test
     void databaseFailuresReturnSafeServiceError() {
         UUID id = UUID.randomUUID();
-        when(jdbcTemplate.update(anyString(), eq(id))).thenThrow(new DataAccessResourceFailureException("private db details"));
+        when(jdbcTemplate.query(anyString(), org.mockito.ArgumentMatchers.<RowMapper<String>>any(), eq(id)))
+                .thenThrow(new DataAccessResourceFailureException("private db details"));
         AdminDocumentException exception = assertThrows(AdminDocumentException.class, () -> service.delete(id));
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, exception.status());
         assertFalse(exception.getMessage().contains("private db details"));
