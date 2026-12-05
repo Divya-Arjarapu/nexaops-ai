@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { AuditLog } from './components/AuditLog.tsx'
+import { QualityTests } from './components/QualityTests.tsx'
 import {
   fetchAiIntegrationHealth,
   type AiIntegrationHealth,
@@ -84,6 +85,7 @@ function App({ onSignOut, signedInAs, roles = [], authMethod }: { onSignOut?: ()
   const isAdmin = roles.includes('ADMIN')
   const isMember = roles.includes('MEMBER')
   const [auditOpen, setAuditOpen] = useState(false)
+  const [qualityOpen, setQualityOpen] = useState(false)
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -162,6 +164,7 @@ function App({ onSignOut, signedInAs, roles = [], authMethod }: { onSignOut?: ()
     setSidebarOpen(false)
     setSearchOpen(false)
     setAuditOpen(false)
+    setQualityOpen(false)
   }
 
   async function sendMessage(event: FormEvent<HTMLFormElement>) {
@@ -240,20 +243,25 @@ function App({ onSignOut, signedInAs, roles = [], authMethod }: { onSignOut?: ()
 
         <div className="sidebar-section">
           <p className="section-label">WORKSPACE</p>
-          <button className={`nav-item ${!searchOpen && !auditOpen ? 'nav-item-active' : ''}`} onClick={() => { setSearchOpen(false); setAuditOpen(false) }}>
+          <button className={`nav-item ${!searchOpen && !auditOpen && !qualityOpen ? 'nav-item-active' : ''}`} onClick={() => { setSearchOpen(false); setAuditOpen(false); setQualityOpen(false) }}>
             <span className="nav-icon">⌂</span>
             <span>AI Assistant</span>
             <span className="nav-indicator" />
           </button>
-          <button className={`nav-item ${searchOpen ? 'nav-item-active' : ''}`} onClick={() => { setSearchOpen(true); setAuditOpen(false); setSidebarOpen(false) }}>
+          <button className={`nav-item ${searchOpen ? 'nav-item-active' : ''}`} onClick={() => { setSearchOpen(true); setAuditOpen(false); setQualityOpen(false); setSidebarOpen(false) }}>
             <span className="nav-icon">▤</span>
             <span>Knowledge base</span>
             {searchOpen && <span className="nav-indicator" />}
           </button>
-          {isAdmin && <button className={`nav-item ${auditOpen ? 'nav-item-active' : ''}`} onClick={() => { setAuditOpen(true); setSearchOpen(false); setSidebarOpen(false) }}>
+          {isAdmin && <button className={`nav-item ${auditOpen ? 'nav-item-active' : ''}`} onClick={() => { setAuditOpen(true); setSearchOpen(false); setQualityOpen(false); setSidebarOpen(false) }}>
             <span className="nav-icon">▥</span>
             <span>Audit & activity</span>
             {auditOpen && <span className="nav-indicator" />}
+          </button>}
+          {isAdmin && <button className={`nav-item ${qualityOpen ? 'nav-item-active' : ''}`} onClick={() => { setQualityOpen(true); setAuditOpen(false); setSearchOpen(false); setSidebarOpen(false) }}>
+            <span className="nav-icon">✓</span>
+            <span>Quality tests</span>
+            {qualityOpen && <span className="nav-indicator" />}
           </button>}
         </div>
 
@@ -308,7 +316,7 @@ function App({ onSignOut, signedInAs, roles = [], authMethod }: { onSignOut?: ()
             <div className="breadcrumb">
               <span>Workspace</span>
               <span className="breadcrumb-divider">/</span>
-              <strong>{auditOpen ? 'Audit & activity' : searchOpen ? 'Knowledge base' : 'AI Assistant'}</strong>
+              <strong>{qualityOpen ? 'Quality tests' : auditOpen ? 'Audit & activity' : searchOpen ? 'Knowledge base' : 'AI Assistant'}</strong>
             </div>
           </div>
 
@@ -351,6 +359,12 @@ function App({ onSignOut, signedInAs, roles = [], authMethod }: { onSignOut?: ()
                         <HealthRow label="Ollama" check={systemHealth.ollama} />
                         <HealthRow label="Generation model" check={systemHealth.generationModel} />
                         <HealthRow label="Embedding model" check={systemHealth.embeddingModel} />
+                        {(systemHealth.pythonAiService.status !== 'UP' || systemHealth.ollama.status !== 'UP') && (
+                          <p className="health-ai-hint">
+                            AI answers are off right now. To turn them on, double-click <strong>Start NexaOps AI</strong> in
+                            the nexaops-ai folder on the Mac that runs the AI service, then click Refresh.
+                          </p>
+                        )}
                       </>
                     ) : null}
                   </div>
@@ -371,7 +385,7 @@ function App({ onSignOut, signedInAs, roles = [], authMethod }: { onSignOut?: ()
         </header>
 
         <section className="chat-scroll-area">
-          {auditOpen && isAdmin ? <AuditLog onClose={() => setAuditOpen(false)} /> : searchOpen ? <SemanticSearch onClose={() => setSearchOpen(false)} adminToken={adminToken} onAdminTokenChange={setAdminToken} showAdminTools={signedInAs ? isAdmin : true} showMemberUpload={Boolean(signedInAs) && isMember && !isAdmin} entraSignedIn={Boolean(signedInAs)} /> : messages.length === 0 ? (
+          {qualityOpen && isAdmin ? <QualityTests onClose={() => setQualityOpen(false)} username={signedInAs ?? 'admin'} /> : auditOpen && isAdmin ? <AuditLog onClose={() => setAuditOpen(false)} /> : searchOpen ? <SemanticSearch onClose={() => setSearchOpen(false)} adminToken={adminToken} onAdminTokenChange={setAdminToken} showAdminTools={signedInAs ? isAdmin : true} showMemberUpload={Boolean(signedInAs) && isMember && !isAdmin} entraSignedIn={Boolean(signedInAs)} /> : messages.length === 0 ? (
             <div className="welcome-container">
               <div className="welcome-eyebrow">
                 <span className="sparkle">✳</span>

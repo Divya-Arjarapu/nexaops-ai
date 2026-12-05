@@ -6,7 +6,11 @@ This folder measures answer quality the way a business would judge it: right ans
 - `run_eval.py`: signs in like a real user, asks every question through the live API, and scores the answers. It uses only the Python standard library.
 - `results/`: one Markdown and one JSON report per run. Commit the reports you want to show.
 
-## Run it
+## Run it in the app (easiest)
+
+Sign in as the admin, open **Quality tests** in the sidebar, then click **Quick run (5 questions)** or **Full run (50 questions)**. Each answer appears as it is scored; when the run ends, the score cards fill in and **Download report** saves the same Markdown report as the command line. Earlier runs stay listed in that browser, so you can compare before and after a change. The app uses the same test set (`frontend/src/evals/questions.json`, kept identical to this folder's copy by a test) and the same scoring rules.
+
+## Run it from the command line
 
 1. Check that the three sample documents are uploaded and READY, and that the AI service and ngrok are running on the Mac.
 2. From the repository root, run:

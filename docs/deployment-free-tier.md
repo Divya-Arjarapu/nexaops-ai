@@ -94,7 +94,12 @@ password):
 bash scripts/check-ai-db.sh
 ```
 
-Every demo session, open the Ollama app, then use two Terminal windows and leave both running.
+Every demo session, double-click **Start NexaOps AI** in the project folder in Finder. It opens Ollama if needed,
+starts the ngrok tunnel if it is not already running, and starts a fresh AI service in its window. Keep that window
+open; to stop, close it or double-click **Stop NexaOps AI**. If macOS says it cannot verify the file, right-click it
+and choose Open once. Then open System health in the app and click Refresh: every row should say Available.
+
+The same steps by hand, if you prefer Terminal: open the Ollama app, then use two windows and leave both running.
 
 Window 1, the AI service (FastAPI on 127.0.0.1:8001):
 

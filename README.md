@@ -66,6 +66,7 @@ Full design, flows and trade-offs: [docs/architecture.md](docs/architecture.md).
 | Search passages with similarity scores | Retry failed processing, view attempt history, delete documents |
 | Upload shareable documents | Audit & activity: filters, request IDs, operational metrics |
 | See their verified role | System health for the AI service and models |
+| | Quality tests: run the 50-question eval set from the browser and compare runs |
 
 ## Security highlights
 
