@@ -24,7 +24,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Dict, Optional, Tuple
 
 DEFAULT_API = "https://nexaops-divya-api.onrender.com/api"
 HERE = Path(__file__).resolve().parent
@@ -158,7 +158,8 @@ def markdown_report(results: list[Result], meta: dict[str, Any]) -> str:
 
 # ---------------------------------------------------------------- HTTP (standard library only)
 
-Transport = Callable[[str, str, dict[str, Any] | None, str | None, float], tuple[int, Any]]
+# typing.Optional/Dict/Tuple (not "X | None") because this line runs at import, and macOS's built-in python3 is 3.9.
+Transport = Callable[[str, str, Optional[Dict[str, Any]], Optional[str], float], Tuple[int, Any]]
 
 
 def http_json(method: str, url: str, body: dict[str, Any] | None, token: str | None, timeout: float) -> tuple[int, Any]:
