@@ -23,6 +23,7 @@ class Settings:
     internal_token_public_key_path: str = ""
     retrieval_db_connect_timeout_seconds: float = 3.0
     retrieval_db_query_timeout_seconds: float = 10.0
+    retrieval_db_public_dns_fallback: bool = True
     retrieval_query_max_chars: int = 2000
     retrieval_default_top_k: int = 5
     retrieval_max_top_k: int = 10
@@ -62,6 +63,9 @@ class Settings:
             retrieval_db_query_timeout_seconds=float(
                 os.getenv("RETRIEVAL_DB_QUERY_TIMEOUT_SECONDS", "10")
             ),
+            retrieval_db_public_dns_fallback=_flag(
+                os.getenv("RETRIEVAL_DB_PUBLIC_DNS_FALLBACK", "true")
+            ),
             retrieval_query_max_chars=int(
                 os.getenv("RETRIEVAL_QUERY_MAX_CHARS", "2000")
             ),
@@ -72,6 +76,11 @@ class Settings:
 
 
 _SSL_MODES = {"disable", "allow", "prefer", "require", "verify-ca", "verify-full"}
+
+
+def _flag(value: str) -> bool:
+    """Anything other than an explicit off value keeps the feature on."""
+    return (value or "").strip().lower() not in {"0", "false", "no", "off"}
 
 
 def _sslmode(value: str) -> str:

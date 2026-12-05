@@ -6,6 +6,8 @@ from typing import Any
 import psycopg
 from psycopg.rows import dict_row
 
+from app.db_address import DatabaseAddressResolver, default_address_resolver
+
 logger = logging.getLogger("nexaops.retrieval")
 
 # A connection that fails at once (a network blip, a database that is waking up) often works a moment
@@ -51,6 +53,8 @@ class PostgresVectorStore:
         connect_timeout_seconds: float = 3.0,
         query_timeout_seconds: float = 10.0,
         sslmode: str = "prefer",
+        public_dns_fallback: bool = True,
+        address_resolver: DatabaseAddressResolver | None = None,
     ) -> None:
         self._host = host
         self._port = port
@@ -60,6 +64,8 @@ class PostgresVectorStore:
         self._connect_timeout_seconds = connect_timeout_seconds
         self._query_timeout_seconds = query_timeout_seconds
         self._sslmode = sslmode
+        self._public_dns_fallback = public_dns_fallback
+        self._address_resolver = address_resolver or default_address_resolver
 
     async def search(
         self, query_embedding: list[float], embedding_model: str, top_k: int
@@ -136,15 +142,24 @@ class PostgresVectorStore:
         self, vector: str, embedding_model: str, top_k: int
     ) -> list[dict[str, Any]]:
         timeout = min(self._connect_timeout_seconds, 60.0)
-        async with await psycopg.AsyncConnection.connect(
-            host=self._host,
-            port=self._port,
-            dbname=self._database,
-            user=self._user,
-            password=self._password,
-            connect_timeout=max(1, math.ceil(timeout)),
-            sslmode=self._sslmode,
-        ) as connection:
+        params: dict[str, Any] = {
+            "host": self._host,
+            "port": self._port,
+            "dbname": self._database,
+            "user": self._user,
+            "password": self._password,
+            "connect_timeout": max(1, math.ceil(timeout)),
+            "sslmode": self._sslmode,
+        }
+        addresses = await self._address_resolver.addresses(
+            self._host, self._port, public_dns=self._public_dns_fallback
+        )
+        if addresses:
+            # One attempt per address. libpq connects to hostaddr but still sends the host name for TLS
+            # (SNI), which is what the driver does after its own lookup, so Neon's routing is unchanged.
+            params["host"] = ",".join([self._host] * len(addresses))
+            params["hostaddr"] = ",".join(addresses)
+        async with await psycopg.AsyncConnection.connect(**params) as connection:
             async with connection.cursor(row_factory=dict_row) as cursor:
                 await cursor.execute(
                     "SELECT set_config('statement_timeout', %s, true)",

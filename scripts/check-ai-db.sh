@@ -14,11 +14,15 @@ set -a
 source "$ENV_FILE"
 set +a
 VENV="${VENV:-$ROOT/.venv}"
+cd "$ROOT/ai-service"
 "$VENV/bin/python" - <<'PY'
+import asyncio
 import os
 import re
 
 import psycopg
+
+from app.db_address import DatabaseAddressResolver
 
 host = os.getenv("POSTGRES_HOST", "")
 port = os.getenv("POSTGRES_PORT", "5432")
@@ -39,9 +43,16 @@ print(f"Password: set ({len(password)} characters, not shown)")
 if "-pooler." in host:
     print("Note: this is the pooled host. The direct host (without -pooler) is recommended.")
 
+# Same address lookup as the AI service: this Mac's DNS first, then the fallbacks it uses.
+public_dns = os.getenv("RETRIEVAL_DB_PUBLIC_DNS_FALLBACK", "true").strip().lower() not in {"0", "false", "no", "off"}
+addresses = asyncio.run(DatabaseAddressResolver().addresses(host, int(port), public_dns=public_dns))
+params = dict(host=host, port=int(port), dbname=database, user=user, password=password,
+              sslmode=sslmode, connect_timeout=10)
+if addresses:
+    params.update(host=",".join([host] * len(addresses)), hostaddr=",".join(addresses))
+    print(f"Addresses: {', '.join(addresses)}")
 try:
-    with psycopg.connect(host=host, port=int(port), dbname=database, user=user, password=password,
-                         sslmode=sslmode, connect_timeout=10) as connection:
+    with psycopg.connect(**params) as connection:
         chunks = connection.execute(
             "SELECT count(*) FROM nexaops.document_chunks WHERE embedding IS NOT NULL").fetchone()[0]
         documents = connection.execute("SELECT count(*) FROM nexaops.documents").fetchone()[0]

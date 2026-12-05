@@ -269,10 +269,57 @@ class _EmptyConnection:
         return None
 
 
-def _store():
+class _NoLookup:
+    """Keeps these tests off the network: the driver gets the host name as configured."""
+
+    async def addresses(self, host, port, *, public_dns=True):
+        return None
+
+
+def _store(resolver=None):
     return PostgresVectorStore(
-        host="ep-test.example.neon.tech", port=5432, database="neondb", user="owner", password="safe-test"
+        host="ep-test.example.neon.tech",
+        port=5432,
+        database="neondb",
+        user="owner",
+        password="safe-test",
+        address_resolver=resolver or _NoLookup(),
     )
+
+
+def test_store_connects_to_looked_up_addresses_and_keeps_the_host_name_for_tls(monkeypatch):
+    observed = {}
+
+    class Fixed:
+        async def addresses(self, host, port, *, public_dns=True):
+            observed["lookup"] = (host, port, public_dns)
+            return ["54.255.3.74", "18.136.225.198"]
+
+    async def connect(**kwargs):
+        observed["connect"] = kwargs
+        return _EmptyConnection()
+
+    monkeypatch.setattr("app.retrieval_store.psycopg.AsyncConnection.connect", connect)
+    assert asyncio.run(_store(Fixed()).search([0.0] * 768, "nomic-embed-text", 5)) == []
+
+    assert observed["lookup"] == ("ep-test.example.neon.tech", 5432, True)
+    assert observed["connect"]["host"] == "ep-test.example.neon.tech,ep-test.example.neon.tech"
+    assert observed["connect"]["hostaddr"] == "54.255.3.74,18.136.225.198"
+
+
+def test_driver_makes_one_attempt_per_address_without_its_own_lookup():
+    from psycopg.conninfo import conninfo_attempts_async, conninfo_to_dict, make_conninfo
+
+    conninfo = make_conninfo(
+        "", host="ep-test.example.neon.tech,ep-test.example.neon.tech",
+        hostaddr="54.255.3.74,18.136.225.198", port=5432, dbname="neondb", user="owner",
+    )
+    attempts = asyncio.run(conninfo_attempts_async(conninfo_to_dict(conninfo)))
+
+    assert [(a["host"], a["hostaddr"], str(a["port"])) for a in attempts] == [
+        ("ep-test.example.neon.tech", "54.255.3.74", "5432"),
+        ("ep-test.example.neon.tech", "18.136.225.198", "5432"),
+    ]
 
 
 def test_connection_failures_are_retried_and_logged_without_the_password(monkeypatch, caplog):
